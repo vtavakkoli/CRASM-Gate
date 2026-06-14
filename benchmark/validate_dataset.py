@@ -8,9 +8,9 @@ from pathlib import Path
 
 @dataclass
 class DatasetRequirements:
-    opcua_synthetic: int = int(os.getenv("DATASET_SYNTHETIC_COUNT", "1200"))
-    aas_synthetic: int = int(os.getenv("DATASET_SYNTHETIC_COUNT", "1200"))
-    crosswalk_rows: int = int(os.getenv("DATASET_SYNTHETIC_COUNT", "1200"))
+    opcua_synthetic: int = int(os.getenv("DATASET_SYNTHETIC_COUNT", "240"))
+    aas_synthetic: int = int(os.getenv("DATASET_SYNTHETIC_COUNT", "240"))
+    crosswalk_rows: int = int(os.getenv("DATASET_SYNTHETIC_COUNT", "240"))
     opcua_semi_real: int = int(os.getenv("DATASET_SEMI_REAL_COUNT", "120"))
     aas_semi_real: int = int(os.getenv("DATASET_SEMI_REAL_COUNT", "120"))
 

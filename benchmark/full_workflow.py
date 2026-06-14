@@ -207,7 +207,8 @@ def _synthetic_id_for_standard(standard: str, idx: int, default: str, source_pat
     return default
 
 
-def _build_pair_dataset(artifacts_dir: Path, source_standard: str, target_standard: str, max_rows: int, dataset_root: Path) -> Path:
+def _build_pair_dataset(artifacts_dir: Path, source_standard: str, target_standard: str, max_rows: int, dataset_root: Path | None = None) -> Path:
+    dataset_root = dataset_root or _dataset_root()
     pair_dir = artifacts_dir / "pairs" / _pair_key(source_standard, target_standard)
     pair_dir.mkdir(parents=True, exist_ok=True)
     source_dir = pair_dir / "sources"
@@ -288,6 +289,13 @@ def _build_pair_dataset(artifacts_dir: Path, source_standard: str, target_standa
     return pair_dir
 
 
+def _dataset_row_count(pair_dir: Path) -> int:
+    dataset_path = pair_dir / "dataset.jsonl"
+    if not dataset_path.exists():
+        return 0
+    return sum(1 for line in dataset_path.read_text(encoding="utf-8").splitlines() if line.strip())
+
+
 def _run_variant(variant_name: str, pair_dir: Path, cfg_path: Path, logs_dir: Path, seed: int, source_standard: str, target_standard: str) -> tuple[dict, float]:
     out_dir = pair_dir / "results" / variant_name / f"seed{seed}"
     out_dir.mkdir(parents=True, exist_ok=True)
@@ -302,7 +310,10 @@ def _run_variant(variant_name: str, pair_dir: Path, cfg_path: Path, logs_dir: Pa
             "CONFIG_PATH": str(cfg_path.resolve()),
             "SUT_MODE": "embedding_only" if variant_name == "embedding_similarity" else ("adaptive_candidate_ranker" if variant_name == "full_framework" or variant_name.startswith("ablation_") else variant_name),
             "SEED": str(seed),
-            "MAX_ITEMS": str(int(os.getenv("MAX_ITEMS", "100"))),
+            # If MAX_ITEMS is not set explicitly, evaluate all rows generated for this pair.
+            # This keeps the workflow aligned with benchmark/benchmark_full.json
+            # (items_per_standard is 240 by default) instead of silently falling back to 100.
+            "MAX_ITEMS": str(int(os.getenv("MAX_ITEMS", str(_dataset_row_count(pair_dir))))),
             "COMPONENT_FLAGS": json.dumps(COMPONENT_FLAGS.get(variant_name, {})),
             "SOURCE_PROTOCOL": source_standard.lower(),
             "TARGET_PROTOCOL": target_standard.lower(),
@@ -396,7 +407,15 @@ def run_full_workflow() -> int:
         validate_or_generate(dataset_root)
         pairs = [tuple(pair) for pair in cfg.get("pairs", [])]
         variants = [v["name"] for v in cfg["variants"] if v["name"] in CANONICAL_SCENARIOS]
-        max_rows = int(os.getenv("MAX_ITEMS", str(cfg.get("items_per_standard", 120))))
+        max_rows = int(os.getenv("MAX_ITEMS", str(cfg.get("items_per_standard", 240))))
+
+        # Lightweight test/development profile. The normal benchmark still uses the
+        # configured 240 items, all pairs, and all canonical variants.
+        if os.getenv("PROFILE", "").strip().lower() == "fast":
+            max_rows = int(os.getenv("FAST_MAX_ITEMS", "3"))
+            pairs = pairs[:2]
+            variants = [v for v in variants if v == "full_framework"]
+
         skipped_pairs: list[dict[str, str]] = []
         rows: list[dict] = []
 

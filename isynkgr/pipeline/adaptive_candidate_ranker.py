@@ -1102,7 +1102,17 @@ class AdaptiveCandidateRankerPipeline:
                 retrieval_score = float(state.score_breakdown.get("retrieval_score", 0.0))
                 retrieval_only = "retrieval" in state.support and "rules" not in state.support and "llm" not in state.support
                 if retrieval_only and retrieval_score < retrieval_confidence_threshold:
-                    if not (resolved_mode == "semantic_graph_calibrated" and state.total_score >= float(flags["calibrated_accept_threshold"])):
+                    # Retrieval can assign the same low score to duplicate candidates that
+                    # share the same label/unit. When the later ranker resolves the tie with
+                    # explicit asset-level context, keep the context-aligned candidate instead
+                    # of falling back to an earlier retrieval-only item.
+                    context_resolved_duplicate = (
+                        state.total_score >= retrieval_confidence_threshold
+                        and float(state.score_breakdown.get("instance_alignment", 0.0)) >= 1.0
+                        and float(state.score_breakdown.get("path_context_similarity", 0.0)) >= 0.34
+                    )
+                    calibrated_accept = resolved_mode == "semantic_graph_calibrated" and state.total_score >= float(flags["calibrated_accept_threshold"])
+                    if not (context_resolved_duplicate or calibrated_accept):
                         state.rejected_reasons.append(
                             f"retrieval_score_below_min_threshold:{retrieval_score:.3f}<{retrieval_confidence_threshold:.3f}"
                         )

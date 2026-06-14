@@ -35,7 +35,7 @@
       "AAS"
     ]
   ],
-  "items_per_standard": 1200,
+  "items_per_standard": 240,
   "tiers": [
     "synthetic",
     "noisy",

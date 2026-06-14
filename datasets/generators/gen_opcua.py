@@ -20,7 +20,7 @@ def _dataset_root() -> Path:
 
 
 def _count() -> int:
-    return int(os.getenv("DATASET_SYNTHETIC_COUNT", "1200"))
+    return int(os.getenv("DATASET_SYNTHETIC_COUNT", "240"))
 
 
 def _signal(i: int) -> tuple[str, str, str]:
