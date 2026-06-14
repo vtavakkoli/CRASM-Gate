@@ -4,14 +4,14 @@ import shutil
 from benchmark.full_workflow import _resolve_seeds, run_full_workflow
 
 
-def test_resolve_seeds_defaults_to_twenty_runs(monkeypatch):
+def test_resolve_seeds_defaults_to_single_run(monkeypatch):
     monkeypatch.delenv("BENCHMARK_SEEDS", raising=False)
     monkeypatch.delenv("RUNS_PER_PAIR", raising=False)
 
     seeds = _resolve_seeds({})
 
-    assert len(seeds) == 20
-    assert seeds[:3] == [11, 23, 37]
+    assert len(seeds) == 1
+    assert seeds == [11]
 
 
 def test_resolve_seeds_honors_env_list(monkeypatch):

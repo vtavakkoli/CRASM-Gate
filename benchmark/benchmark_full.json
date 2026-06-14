@@ -1,6 +1,6 @@
 {
   "seed": 42,
-  "runs_per_pair": 20,
+  "runs_per_pair": 1,
   "run_id_prefix": "run",
   "standards": [
     "OPCUA",

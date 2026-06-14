@@ -19,7 +19,7 @@ from isynkgr.icr.mapping_schema import ingest_mapping_payload
 from isynkgr.pipeline.adaptive_candidate_ranker import ADAPTERS
 
 DEFAULT_SEEDS = [11, 23, 37]
-DEFAULT_RUNS_PER_PAIR = 20
+DEFAULT_RUNS_PER_PAIR = 1
 
 
 def _now_run_id(prefix: str) -> str:

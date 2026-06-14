@@ -38,7 +38,7 @@ services:
       DATASET_ROOT: ${DATASET_ROOT:-/app/results/generated_datasets/v1}
       DATASET_SYNTHETIC_COUNT: ${DATASET_SYNTHETIC_COUNT:-240}
       DATASET_SEMI_REAL_COUNT: ${DATASET_SEMI_REAL_COUNT:-120}
-      RUNS_PER_PAIR: ${RUNS_PER_PAIR:-20}
+      RUNS_PER_PAIR: ${RUNS_PER_PAIR:-1}
       MAX_ITEMS: ${MAX_ITEMS:-240}
       TIER: ${TIER:-canonical}
     extra_hosts:
