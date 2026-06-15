@@ -14,6 +14,7 @@ from isynkgr.utils.hashing import stable_hash
 
 _RETRYABLE_HTTP_STATUS = {408, 429, 500, 502, 503, 504}
 _DEFAULT_GENERATE_TIMEOUT_S = 360.0  # long local models can exceed the previous 60 s socket timeout
+_DEFAULT_GENERATE_MAX_RETRIES = 1  # retry once when local models emit malformed JSON or transient HTTP errors
 
 
 def _env_float(name: str, default: float) -> float:
@@ -51,7 +52,7 @@ class OllamaClient:
         # five minutes by default and allow easy tuning without code changes.
         timeout_default = _env_float("OLLAMA_TIMEOUT_S", _DEFAULT_GENERATE_TIMEOUT_S)
         self.generate_timeout_s = max(1.0, _env_float("OLLAMA_GENERATE_TIMEOUT_S", timeout_default))
-        self.max_retries = max(0, _env_int("OLLAMA_GENERATE_MAX_RETRIES", 0))
+        self.max_retries = max(0, _env_int("OLLAMA_GENERATE_MAX_RETRIES", _DEFAULT_GENERATE_MAX_RETRIES))
         self.retry_backoff_s = max(0.0, _env_float("OLLAMA_GENERATE_RETRY_BACKOFF_S", 2.0))
 
     def _log_io(self, event: str, payload: dict) -> None:
@@ -69,14 +70,26 @@ class OllamaClient:
         text = (response_text or "").strip()
         if not text:
             raise ValueError("Ollama returned empty model response")
+
+        # Fast path for native Ollama format=json responses.
         try:
             parsed = json.loads(text)
         except json.JSONDecodeError:
             start = text.find("{")
-            end = text.rfind("}")
-            if start < 0 or end <= start:
+            if start < 0:
                 raise ValueError(f"Model response is not JSON: {text[:200]}") from None
-            parsed = json.loads(text[start : end + 1])
+
+            # Prefer raw_decode over first-brace/last-brace slicing. Some models wrap
+            # the JSON with <think> text or markdown after the object; raw_decode keeps
+            # the first complete JSON object and ignores trailing prose safely.
+            decoder = json.JSONDecoder()
+            try:
+                parsed, _end = decoder.raw_decode(text[start:])
+            except json.JSONDecodeError:
+                end = text.rfind("}")
+                if end <= start:
+                    raise ValueError(f"Model response is not JSON: {text[:200]}") from None
+                parsed = json.loads(text[start : end + 1])
         if not isinstance(parsed, dict):
             raise ValueError("Model response JSON must be an object")
         return parsed
@@ -130,7 +143,7 @@ class OllamaClient:
         total_attempts = self.max_retries + 1
         for attempt in range(1, total_attempts + 1):
             try:
-                parsed = self._call_generate(endpoint, prompt, seed)
+                parsed = self._call_generate(endpoint, prompt, seed + attempt - 1)
                 self.last_error = None
                 self.cache.set(key, parsed)
                 return parsed
@@ -152,7 +165,7 @@ class OllamaClient:
             "message": "Ollama request failed",
             "attempts": errors,
             "timeout_s": self.generate_timeout_s,
-            "hint": "Local generation can be slow. Increase OLLAMA_GENERATE_TIMEOUT_S, check OLLAMA_BASE_URL, and ensure /api/generate is healthy.",
+            "hint": "Local generation can be slow or may emit malformed JSON. Increase OLLAMA_GENERATE_TIMEOUT_S, set OLLAMA_GENERATE_MAX_RETRIES, check OLLAMA_BASE_URL, and ensure /api/generate is healthy.",
         }
         parsed = {"mappings": [], "_llm_error": llm_error}
         self.last_error = llm_error

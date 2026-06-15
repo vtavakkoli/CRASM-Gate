@@ -37,44 +37,54 @@ SCENARIO_SPECS: dict[str, ScenarioSpec] = {
 }
 
 
+_SIGNALS: tuple[str, ...] = ("pressure", "temperature", "flow", "speed", "vibration", "current", "voltage", "state")
+
+
+def _signal(idx: int) -> str:
+    return _SIGNALS[idx % len(_SIGNALS)]
+
+
 def _synthetic_id_for_standard(standard: str, idx: int, default: str) -> str:
     raw_default = str(default or "").strip()
     if "://" in raw_default:
         return raw_default
-    semantic_signals = ["temperature", "pressure", "flow", "speed", "state", "vibration"]
-    signal = semantic_signals[idx % len(semantic_signals)]
+    signal = _signal(idx)
     s = standard.upper()
     if s == "OPCUA":
         return f"opcua://ns=2;s={signal.capitalize()}{idx}"
     if s == "AAS":
         return f"aas://asset-{idx}/submodel/default/element/{signal}/value"
     if s == "IEEE1451":
-        return f"ieee1451://teds{idx}/ch{idx % 4}/{signal}_value"
+        return f"ieee1451://teds{idx}/{signal}/value"
     if s == "IEC61499":
-        return f"iec61499://Device{idx}/Res1/FB1/{signal.upper()}_OUT"
+        return f"iec61499://Device{idx}/Res1/FB1/{signal.capitalize()}{idx}"
     if s == "ISO15926":
-        return f"iso15926://class/{idx}"
+        class_id = f"{signal.capitalize()}Measurement{idx}" if signal != "state" else f"StateIndicator{idx}"
+        return f"iso15926://class/{class_id}"
     return raw_default
 
 
 def _source_path(standard: str, idx: int, scenario_tag: str) -> str:
+    signal = _signal(idx)
     if standard == "OPCUA":
-        return f"opcua://ns=2;s={scenario_tag}.node.{1000 + idx}"
+        return f"opcua://ns=2;s={signal.capitalize()}{idx}"
     if standard == "AAS":
-        return f"aas://line-{scenario_tag}-{idx}/submodel/Process/element/Temperature_{idx}"
+        return f"aas://asset-{scenario_tag}-{idx}/submodel/Process/element/{signal}"
     if standard == "IEEE1451":
-        return f"ieee1451://teds-{scenario_tag}-{idx}/ch-{idx % 4}/temp_c"
+        return f"ieee1451://teds-{scenario_tag}-{idx}/{signal}/value"
     if standard == "IEC61499":
-        return f"iec61499://Device{scenario_tag}/Res1/FB{idx % 7}/OUT_TEMP"
+        return f"iec61499://Device{scenario_tag}/Res1/FB{idx % 7}/{signal.upper()}"
     raise ValueError(f"Unsupported source standard: {standard}")
 
 
 def _target_path(standard: str, idx: int, scenario_tag: str, variant: int = 0) -> str:
+    signal = _signal(idx)
     if standard == "OPCUA":
-        return f"opcua://ns=3;s=Plant.{scenario_tag}.Line{idx}.Temp{variant}"
-    if standard == "AAS":
         suffix = "Value" if variant == 0 else f"Value{variant}"
-        return f"aas://asset-{scenario_tag}-{idx}/submodel/Telemetry/element/Temperature/{suffix}"
+        return f"opcua://ns=3;s=Plant.{scenario_tag}.Line{idx}.{signal.capitalize()}.{suffix}"
+    if standard == "AAS":
+        suffix = "value" if variant == 0 else f"value{variant}"
+        return f"aas://asset-{scenario_tag}-{idx}/submodel/Telemetry/element/{signal}/{suffix}"
     raise ValueError(f"Unsupported target standard: {standard}")
 
 
@@ -91,15 +101,17 @@ def _transform(transform_kind: str, idx: int) -> dict | None:
 
 
 def _artifact_payload(path: str, standard: str, idx: int, rng: random.Random) -> dict:
-    synonyms = ["temperature", "temp", "process_temp"]
+    signal = _signal(idx)
+    unit_lookup = {"pressure": "bar", "temperature": "C", "flow": "l/s", "speed": "rpm", "vibration": "mm/s", "current": "A", "voltage": "V", "state": ""}
+    synonyms = [signal, signal[:4], f"process_{signal}"]
     rng.shuffle(synonyms)
     return {
         "id": path,
         "standard": standard,
         "signal": {
-            "name": f"temperature_{idx}",
-            "value": round(20.0 + rng.random() * 5.0, 3),
-            "unit": "C",
+            "name": f"{signal}_{idx}",
+            "value": "ON" if signal == "state" else round(20.0 + rng.random() * 5.0, 3),
+            "unit": unit_lookup[signal],
         },
         "aliases": synonyms,
         "distractors": [

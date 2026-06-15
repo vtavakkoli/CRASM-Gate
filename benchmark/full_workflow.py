@@ -79,6 +79,32 @@ def _dataset_root() -> Path:
     return Path(os.getenv("DATASET_ROOT", "datasets/v1"))
 
 
+_SIGNAL_SPECS: tuple[tuple[str, str, str], ...] = (
+    ("pressure", "FLOAT", "bar"),
+    ("temperature", "FLOAT", "C"),
+    ("flow", "FLOAT", "l/s"),
+    ("speed", "FLOAT", "rpm"),
+    ("vibration", "FLOAT", "mm/s"),
+    ("current", "FLOAT", "A"),
+    ("voltage", "FLOAT", "V"),
+    ("state", "STRING", ""),
+)
+
+
+def _signal_spec(idx: int) -> tuple[str, str, str]:
+    return _SIGNAL_SPECS[idx % len(_SIGNAL_SPECS)]
+
+
+def _signal_unit(signal: str) -> str:
+    lookup = {name: unit for name, _dtype, unit in _SIGNAL_SPECS}
+    return lookup.get(signal.lower(), "")
+
+
+def _signal_dtype(signal: str) -> str:
+    lookup = {name: dtype for name, dtype, _unit in _SIGNAL_SPECS}
+    return lookup.get(signal.lower(), "FLOAT")
+
+
 def _source_fixture_path(source_standard: str, idx: int, source_dir: Path, dataset_root: Path) -> Path:
     src = source_standard.upper()
     if src == "OPCUA":
@@ -88,11 +114,18 @@ def _source_fixture_path(source_standard: str, idx: int, source_dir: Path, datas
     source_file = source_dir / f"sample_{idx:04d}_{src.lower()}.json"
     payload = {"standard": src}
     if src == "IEC61499":
+        signal, dtype, unit = _signal_spec(idx)
+        variable_id = "PumpState" if signal == "state" else f"{signal.capitalize()}{idx}"
+        output = {"id": variable_id, "name": variable_id, "dtype": dtype}
+        if unit:
+            output["unit"] = unit
+        if dtype in {"FLOAT", "INT"}:
+            output["range"] = {"min": 0, "max": 100}
         payload |= {
             "devices": [
                 {
-                    "id": "Device0",
-                    "name": "MainDevice",
+                    "id": f"Device{idx}",
+                    "name": f"MainDevice{idx}",
                     "resources": [
                         {
                             "id": "Res1",
@@ -105,10 +138,7 @@ def _source_fixture_path(source_standard: str, idx: int, source_dir: Path, datas
                                     "inputs": [
                                         {"id": "SetPoint", "dtype": "FLOAT", "unit": "C", "range": {"min": -20, "max": 120}}
                                     ],
-                                    "outputs": [
-                                        {"id": "Pressure0", "name": "Pressure0", "dtype": "FLOAT", "unit": "bar", "range": {"min": 0, "max": 25}},
-                                        {"id": "PumpState", "name": "PumpState", "dtype": "STRING"},
-                                    ],
+                                    "outputs": [output],
                                 }
                             ],
                         }
@@ -117,23 +147,42 @@ def _source_fixture_path(source_standard: str, idx: int, source_dir: Path, datas
             ]
         }
     elif src == "IEEE1451":
+        signal, dtype, unit = _signal_spec(idx)
+        channel_id = signal
+        channel = {
+            "id": channel_id,
+            "name": f"{signal.capitalize()}{idx}",
+            "dtype": dtype,
+        }
+        if unit:
+            channel["unit"] = unit
+        if dtype in {"FLOAT", "INT"}:
+            channel["range"] = {"min": 0, "max": 100}
         payload |= {
             "teds": [
                 {
-                    "id": "teds0",
-                    "name": "SensorTEDS",
-                    "channels": [
-                        {"id": "Channel0", "name": "Measurement", "dtype": "FLOAT", "unit": "bar", "range": {"min": 0, "max": 25}},
-                        {"id": "Channel1", "name": "PumpState", "dtype": "STRING"},
-                    ],
+                    "id": f"teds{idx}",
+                    "name": f"{signal.capitalize()}SensorTEDS{idx}",
+                    "channels": [channel],
                 }
             ]
         }
     else:
-        class_id = f"Class{idx}"
+        signal, dtype, unit = _signal_spec(idx)
+        class_id = f"{signal.capitalize()}Measurement{idx}" if signal != "state" else f"StateIndicator{idx}"
+        value_id = f"{class_id}Value"
         payload |= {
-            "classes": [{"id": class_id, "label": class_id}],
-            "relations": [{"source": class_id, "target": f"{class_id}Value", "type": "hasValue"}],
+            "classes": [
+                {
+                    "id": class_id,
+                    "label": class_id,
+                    "signal": signal,
+                    "dtype": dtype,
+                    "unit": unit,
+                },
+                {"id": value_id, "label": f"{signal.capitalize()} value {idx}"},
+            ],
+            "relations": [{"source": class_id, "target": value_id, "type": "hasValue"}],
         }
     source_file.write_text(json.dumps(payload))
     return source_file
@@ -172,11 +221,41 @@ def _peek_aas_element(path: Path) -> tuple[str | None, str | None]:
     return None, None
 
 
+def _peek_ieee1451_channel(path: Path) -> str | None:
+    if not path.exists():
+        return None
+    try:
+        doc = json.loads(path.read_text())
+    except Exception:
+        return None
+    for teds in doc.get("teds", []):
+        for channel in teds.get("channels", []):
+            label = channel.get("name") or channel.get("id")
+            if label:
+                return str(label)
+    return None
+
+
+def _peek_iso15926_label(path: Path) -> str | None:
+    if not path.exists():
+        return None
+    try:
+        doc = json.loads(path.read_text())
+    except Exception:
+        return None
+    for cls in doc.get("classes", []):
+        label = cls.get("label") or cls.get("id")
+        if label:
+            return str(label)
+    return None
+
+
 def _normalize_signal_hint(signal: str | None, idx: int) -> str:
     if not signal:
-        return f"signal{idx}"
+        fallback, _dtype, _unit = _signal_spec(idx)
+        return fallback
     lowered = signal.lower()
-    for token in ("temperature", "pressure", "flow", "speed", "state", "vibration"):
+    for token in ("temperature", "pressure", "flow", "speed", "state", "vibration", "current", "voltage"):
         if token in lowered:
             return token
     return re.sub(r"\d+$", "", lowered) or lowered
@@ -197,13 +276,14 @@ def _synthetic_id_for_standard(standard: str, idx: int, default: str, source_pat
             return f"aas://asset-{idx}/submodel/default/element/{element}/value"
         return f"aas://asset-{idx}/submodel/default/element/{signal}/value"
     if s == "IEEE1451":
-        channel_id = "Channel1" if signal == "state" else "Channel0"
-        return f"ieee1451://teds0/{channel_id}/value"
+        channel_id = signal
+        return f"ieee1451://teds{idx}/{channel_id}/value"
     if s == "IEC61499":
-        variable_id = "PumpState" if signal == "state" else "Pressure0"
-        return f"iec61499://Device0/Res1/FB1/{variable_id}"
+        variable_id = "PumpState" if signal == "state" else f"{signal.capitalize()}{idx}"
+        return f"iec61499://Device{idx}/Res1/FB1/{variable_id}"
     if s == "ISO15926":
-        return f"iso15926://class/Class{idx}"
+        class_id = f"{signal.capitalize()}Measurement{idx}" if signal != "state" else f"StateIndicator{idx}"
+        return f"iso15926://class/{class_id}"
     return default
 
 
@@ -231,6 +311,10 @@ def _build_pair_dataset(artifacts_dir: Path, source_standard: str, target_standa
             source_signal_hint = _peek_opcua_variable(source_fixture)
         elif source_standard.upper() == "AAS":
             _, source_signal_hint = _peek_aas_element(source_fixture)
+        elif source_standard.upper() == "IEEE1451":
+            source_signal_hint = _peek_ieee1451_channel(source_fixture)
+        elif source_standard.upper() == "ISO15926":
+            source_signal_hint = _peek_iso15926_label(source_fixture)
         else:
             source_signal_hint = None
         source_id = _synthetic_id_for_standard(source_standard, i, rec["source_path"], source_fixture, source_signal_hint)
@@ -262,9 +346,9 @@ def _build_pair_dataset(artifacts_dir: Path, source_standard: str, target_standa
                 "difficulty": difficulties[i % len(difficulties)],
                 "source_path": str(source_fixture),
                 "source_record": {
-                    "variable_role": "measurement",
-                    "datatype": "FLOAT" if signal_hint.lower() not in {"state"} else "STRING",
-                    "unit": "bar" if "pressure" in signal_hint.lower() else ("C" if "temp" in signal_hint.lower() else ""),
+                    "variable_role": "state" if signal_hint.lower() == "state" else "measurement",
+                    "datatype": _signal_dtype(signal_hint),
+                    "unit": _signal_unit(signal_hint),
                     "context_entity_id": context_id,
                     "description": f"{signal_hint} measurement for {context_id}",
                 },

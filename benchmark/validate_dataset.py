@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import os
+import shutil
 import subprocess
 from dataclasses import dataclass
 from pathlib import Path
@@ -37,6 +38,44 @@ def _generator_env(root: Path) -> dict[str, str]:
     return env
 
 
+def _synthetic_semantics_current(root: Path) -> bool:
+    """Return True when existing v1 fixtures contain signal-specific semantics.
+
+    Older checked-in fixtures had Pressure in every OPC UA/AAS sample, while the
+    canonical benchmark expects the signal cycle pressure, temperature, flow, ...
+    If those stale fixtures are present with enough file counts, regenerate them
+    instead of silently reusing misleading data.
+    """
+    opcua_001 = root / "opcua" / "synthetic" / "opcua_001.xml"
+    aas_001 = root / "aas" / "synthetic" / "aas_001.json"
+    if not opcua_001.exists() or not aas_001.exists():
+        return False
+    try:
+        return "Temperature1" in opcua_001.read_text(encoding="utf-8") and '"idShort": "temperature"' in aas_001.read_text(encoding="utf-8")
+    except OSError:
+        return False
+
+
+def _crosswalk_semantics_current(root: Path) -> bool:
+    gt = root / "crosswalk" / "gt_mappings.jsonl"
+    if not gt.exists():
+        return False
+    try:
+        lines = [line for line in gt.read_text(encoding="utf-8").splitlines() if line.strip()]
+    except OSError:
+        return False
+    if len(lines) < 2:
+        return False
+    return "aas://asset-0/submodel/default/element/pressure/value" in lines[0] and "aas://asset-1/submodel/default/element/temperature/value" in lines[1]
+
+
+def _remove_generated(path: Path) -> None:
+    if path.is_dir():
+        shutil.rmtree(path)
+    elif path.exists():
+        path.unlink()
+
+
 def validate_or_generate(root: Path | None = None, req: DatasetRequirements | None = None) -> dict[str, int]:
     root = root or _default_root()
     req = req or DatasetRequirements()
@@ -49,6 +88,24 @@ def validate_or_generate(root: Path | None = None, req: DatasetRequirements | No
         "aas_semi_real": _count_files(root / "aas" / "semi_real", "json"),
     }
     print(f"[DATASET] stage=scan status=done counts={counts}", flush=True)
+
+    synthetic_stale = (counts["opcua_synthetic"] or counts["aas_synthetic"]) and not _synthetic_semantics_current(root)
+    if synthetic_stale:
+        print("[DATASET] stage=scan status=stale reason=synthetic_semantics", flush=True)
+        _remove_generated(root / "opcua" / "synthetic")
+        _remove_generated(root / "aas" / "synthetic")
+        _remove_generated(root / "opcua" / "semi_real")
+        _remove_generated(root / "aas" / "semi_real")
+        counts["opcua_synthetic"] = 0
+        counts["aas_synthetic"] = 0
+        counts["opcua_semi_real"] = 0
+        counts["aas_semi_real"] = 0
+
+    crosswalk_stale = counts["crosswalk_rows"] and not _crosswalk_semantics_current(root)
+    if crosswalk_stale:
+        print("[DATASET] stage=scan status=stale reason=crosswalk_semantics", flush=True)
+        _remove_generated(root / "crosswalk" / "gt_mappings.jsonl")
+        counts["crosswalk_rows"] = 0
 
     needs_synthetic = counts["opcua_synthetic"] < req.opcua_synthetic or counts["aas_synthetic"] < req.aas_synthetic
     if needs_synthetic:
