@@ -374,6 +374,12 @@ _SEMANTIC_ALIASES: dict[str, str] = {
     "velocity": "speed",
     "vib": "vibration",
     "vibration": "vibration",
+    "amp": "current",
+    "amps": "current",
+    "current": "current",
+    "volt": "voltage",
+    "volts": "voltage",
+    "voltage": "voltage",
     "status": "state",
     "state": "state",
     "bool": "boolean",
@@ -390,13 +396,26 @@ _STOP_TOKENS = {
     "elements", "asset", "device", "resource", "fb", "node", "ns", "s", "i", "id",
 }
 
-_SIGNAL_TERMS = {"temperature", "pressure", "flow", "speed", "state", "vibration"}
+_SIGNAL_TERMS = {
+    "temperature",
+    "pressure",
+    "flow",
+    "speed",
+    "state",
+    "vibration",
+    "current",
+    "voltage",
+}
 
 
 def _split_semantic_tokens(*values: str) -> set[str]:
     tokens: set[str] = set()
     for value in values:
-        for raw in re.findall(r"[A-Za-z]+|[0-9]+", str(value or "").replace("_", " ").replace("-", " ")):
+        text = str(value or "").replace("_", " ").replace("-", " ")
+        # Preserve semantic words embedded in common industrial CamelCase
+        # identifiers (StateIndicator151, VoltageMeasurement238, PumpSpeed7).
+        text = re.sub(r"(?<=[a-z0-9])(?=[A-Z])", " ", text)
+        for raw in re.findall(r"[A-Za-z]+|[0-9]+", text):
             token = raw.lower().strip()
             if not token or token in _STOP_TOKENS or token.isdigit():
                 continue
@@ -408,8 +427,16 @@ def _semantic_instance_ids(*values: str) -> set[str]:
     """Extract instance ids attached to semantic labels, not protocol internals."""
 
     ids: set[str] = set()
+    # Industrial identifiers often insert a role word between the signal name
+    # and the numeric instance, e.g. ``StateIndicator151`` or
+    # ``VoltageMeasurement238``.  The old expression only recognized forms
+    # such as ``Pressure17`` and therefore discarded the strongest available
+    # context for current/voltage and ISO 15926 mappings.
     pattern = re.compile(
-        r"(?i)\b(?:pump|motor|pressure|temperature|temp|flow|speed|vibration|state|status|class|signal|channel)[-_ ]?(\d+)\b"
+        r"(?i)\b(?:pump|motor|pressure|temperature|temp|flow|speed|vibration|"
+        r"state|status|current|voltage|class|signal|channel)"
+        r"(?:measurement|indicator|sensor|signal|channel|value)?[-_ ]?(\d+)"
+        r"(?:value)?\b"
     )
     for value in values:
         text = str(value or "")
@@ -417,7 +444,20 @@ def _semantic_instance_ids(*values: str) -> set[str]:
             ids.add(str(int(match.group(1))))
         for match in re.finditer(r"(?i)(?:^|[;/])s=([A-Za-z]+)(\d+)\b", text):
             label = match.group(1).lower()
-            if label in {"pressure", "temperature", "temp", "flow", "speed", "vibration", "state", "status", "pump", "motor"}:
+            if label in {
+                "pressure",
+                "temperature",
+                "temp",
+                "flow",
+                "speed",
+                "vibration",
+                "state",
+                "status",
+                "current",
+                "voltage",
+                "pump",
+                "motor",
+            }:
                 ids.add(str(int(match.group(2))))
     return ids
 
@@ -486,9 +526,8 @@ def _jaccard(a: set[str], b: set[str]) -> float:
 def _same_signal_family(source_node: CanonicalNode, target_node: CanonicalNode) -> float:
     source_tokens = _split_semantic_tokens(_node_text(source_node))
     target_tokens = _split_semantic_tokens(_node_text(target_node))
-    signal_terms = {"temperature", "pressure", "flow", "speed", "state", "vibration"}
-    src_signal = source_tokens & signal_terms
-    tgt_signal = target_tokens & signal_terms
+    src_signal = source_tokens & _SIGNAL_TERMS
+    tgt_signal = target_tokens & _SIGNAL_TERMS
     if not src_signal or not tgt_signal:
         return 0.5
     return 1.0 if src_signal == tgt_signal else 0.0
@@ -901,11 +940,32 @@ class AdaptiveCandidateRankerPipeline:
                 if context_score > 0.0:
                     duplicate_penalty *= 0.5
                 signal_family = _same_signal_family(source_node, target_node)
-                instance_alignment = max(
-                    _instance_alignment(source_node, target_node, source_path, target_path, src_parent, target_parent_path),
-                    float(retrieval_breakdown.get("instance_match", 0.5)),
+                explicit_instance_conflict = _has_conflicting_instance_ids(
+                    source_node,
+                    target_node,
+                    source_path,
+                    target_path,
+                    src_parent,
+                    target_parent_path,
                 )
-                instance_conflict_penalty = 0.16 if _has_conflicting_instance_ids(source_node, target_node, source_path, target_path, src_parent, target_parent_path) else 0.0
+                semantic_instance_alignment = _instance_alignment(
+                    source_node,
+                    target_node,
+                    source_path,
+                    target_path,
+                    src_parent,
+                    target_parent_path,
+                )
+                # A retriever's neutral 0.5 must never mask a concrete ID
+                # conflict established from the source/target paths. This was
+                # the direct reason Current5 could beat Current37 despite the
+                # latter carrying the exact AAS submodel instance context.
+                instance_alignment = (
+                    0.0
+                    if explicit_instance_conflict
+                    else max(semantic_instance_alignment, float(retrieval_breakdown.get("instance_match", 0.5)))
+                )
+                instance_conflict_penalty = 0.20 if explicit_instance_conflict else 0.0
                 measurement_bonus = 1.0 if _is_measurement_like_node(source_node) and _is_measurement_like_node(target_node) else 0.0
                 single_candidate = 1.0 if len(candidates_by_source[source_path]) == 1 else 0.0
 
@@ -1109,7 +1169,10 @@ class AdaptiveCandidateRankerPipeline:
                     context_resolved_duplicate = (
                         state.total_score >= retrieval_confidence_threshold
                         and float(state.score_breakdown.get("instance_alignment", 0.0)) >= 1.0
-                        and float(state.score_breakdown.get("path_context_similarity", 0.0)) >= 0.34
+                        and (
+                            float(state.score_breakdown.get("path_context_similarity", 0.0)) >= 0.34
+                            or float(state.score_breakdown.get("signal_family", 0.0)) >= 1.0
+                        )
                     )
                     calibrated_accept = resolved_mode == "semantic_graph_calibrated" and state.total_score >= float(flags["calibrated_accept_threshold"])
                     if not (context_resolved_duplicate or calibrated_accept):
@@ -1150,6 +1213,14 @@ class AdaptiveCandidateRankerPipeline:
             top_context = float(top.score_breakdown.get("path_context_similarity", 0.0))
             runner_context = float(runner_up.score_breakdown.get("path_context_similarity", 0.0))
             if max(top_context, runner_context) >= 0.34:
+                continue
+            top_instance = float(top.score_breakdown.get("instance_alignment", 0.0))
+            runner_instance = float(runner_up.score_breakdown.get("instance_alignment", 0.0))
+            # Exact semantic/entity alignment is stronger than a small score
+            # margin between otherwise duplicate targets.  Without this guard,
+            # a correct asset-151 candidate and a conflicting asset-15 vote were
+            # incorrectly converted to no_match after fusion.
+            if top_instance >= 1.0 and runner_instance < 1.0:
                 continue
             if "rules" in top.support and "rules" in runner_up.support and top.mapping.target_path != runner_up.mapping.target_path:
                 continue
