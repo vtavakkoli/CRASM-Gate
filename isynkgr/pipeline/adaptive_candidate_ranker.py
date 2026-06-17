@@ -301,7 +301,26 @@ def _semantic_signature(node: CanonicalNode | None) -> str:
 
 
 def _path_tokens(path: str) -> set[str]:
-    return {t.lower() for t in re.findall(r"[A-Za-z0-9_-]+", str(path or "")) if t}
+    """Tokenize paths without treating compound industrial identifiers as one token."""
+    text = str(path or "").replace("_", " ").replace("-", " ")
+    text = re.sub(r"(?<=[a-z0-9])(?=[A-Z])", " ", text)
+    return {t.lower() for t in re.findall(r"[A-Za-z0-9]+", text) if t}
+
+
+def _context_identity_tokens(*values: str) -> set[str]:
+    """Extract explicit industrial context identifiers without generic path words.
+
+    Generic overlap such as ``element``, ``value`` or the signal name must not
+    count as context alignment; otherwise every same-signal candidate receives
+    a perfect context score.
+    """
+    prefixes = ("zone", "cell", "sector", "area", "site", "line", "ctx")
+    tokens: set[str] = set()
+    for value in values:
+        for token in _path_tokens(value):
+            if any(token.startswith(prefix) and len(token) > len(prefix) for prefix in prefixes):
+                tokens.add(token)
+    return tokens
 
 
 def _is_measurement_like_node(node: CanonicalNode) -> bool:
@@ -508,7 +527,7 @@ def _node_text(node: CanonicalNode | None) -> str:
     attrs = node.attributes or {}
     meta = attrs.get("metadata", {}) if isinstance(attrs.get("metadata", {}), dict) else {}
     fields = [node.id, node.type, node.label or ""]
-    for key in ("description", "datatype", "dtype", "valueType", "unit", "asset_id", "equipment_id", "process_line", "parent_path", "context_tokens"):
+    for key in ("description", "DisplayName", "display_name", "datatype", "dtype", "valueType", "unit", "asset_id", "equipment_id", "process_line", "parent_path", "context_tokens"):
         value = attrs.get(key) or meta.get(key)
         if value:
             fields.append(str(value))
@@ -757,6 +776,11 @@ class AdaptiveCandidateRankerPipeline:
 
         evidence: list[EvidenceItem] = []
         retrieval_by_source: dict[str, list[EvidenceItem]] = {p: [] for p in source_paths}
+        # Prompt-only target candidates define the allowed vocabulary when
+        # retrieval is disabled. They must not become scored ranker states,
+        # otherwise llm_only and no-retrieval ablations inherit the full
+        # framework's deterministic candidate-ranking behavior.
+        prompt_candidates_by_source: dict[str, list[EvidenceItem]] = {p: [] for p in source_paths}
         if flags["retrieval"]:
             evidence = self.retriever.retrieve(
                 source_model,
@@ -789,56 +813,36 @@ class AdaptiveCandidateRankerPipeline:
                         label=hints["label"] or _guess_label_from_path(candidate_path),
                         attributes={"datatype": hints["datatype"], "unit": hints["unit"]},
                     )
+            for source_node in retrieval_by_source:
+                prompt_candidates_by_source[source_node] = list(retrieval_by_source[source_node])
 
         if target_candidates and not flags["retrieval"]:
-            normalized_candidates = [normalize_path(str(candidate or "").strip()) for candidate in target_candidates if str(candidate or "").strip()]
+            normalized_candidates = [
+                normalize_path(str(candidate or "").strip())
+                for candidate in target_candidates
+                if str(candidate or "").strip()
+            ]
             normalized_candidates = list(dict.fromkeys(candidate for candidate in normalized_candidates if candidate))
-            single_candidate = len(normalized_candidates) == 1
             for source_path in source_paths:
-                source_node = source_index[source_path]
-                src_parent = source_parent.get(source_node.id, "")
-                for candidate in normalized_candidates:
+                for rank, candidate in enumerate(normalized_candidates, start=1):
                     hints = _semantic_hint_from_path(candidate)
-                    target_node = target_index.get(candidate)
-                    if target_node is None:
-                        target_node = CanonicalNode(
-                            id=candidate,
-                            type="Candidate",
-                            label=hints["label"] or _guess_label_from_path(candidate),
-                            attributes={"datatype": hints["datatype"], "unit": hints["unit"]},
-                        )
-                    logical_score, logical_breakdown = _logical_candidate_score(
-                        source_node=source_node,
-                        target_node=target_node,
-                        source_path=source_path,
-                        target_path=candidate,
-                        source_parent=src_parent,
-                        target_parent=target_parent.get(target_node.id, ""),
-                        single_candidate=single_candidate,
-                    )
-                    item = EvidenceItem(
-                        id=f"candidate:{source_path}:{candidate}",
-                        kind="target_candidate",
-                        text=hints["label"] or candidate,
-                        score=logical_score,
-                        payload={
-                            "source_node": source_path,
-                            "candidate_path": candidate,
-                            "target_hint": candidate,
-                            "label": hints["label"] or candidate.rsplit("/", 2)[-2],
-                            "datatype": hints["datatype"],
-                            "unit": hints["unit"],
-                            "score_breakdown": {
-                                **logical_breakdown,
-                                "explicit_candidate": 1.0,
-                                "candidate_scored_by_logical_ranker": 1.0,
+                    prompt_candidates_by_source[source_path].append(
+                        EvidenceItem(
+                            id=f"prompt-candidate:{source_path}:{rank}",
+                            kind="target_candidate",
+                            text=hints["label"] or candidate,
+                            score=0.0,
+                            payload={
+                                "source_node": source_path,
+                                "candidate_path": candidate,
+                                "target_hint": candidate,
+                                "label": hints["label"] or candidate.rsplit("/", 2)[-2],
+                                "datatype": hints["datatype"],
+                                "unit": hints["unit"],
+                                "prompt_only": True,
                             },
-                        },
+                        )
                     )
-                    retrieval_by_source[source_path].append(item)
-                    evidence.append(item)
-            for source_node in retrieval_by_source:
-                retrieval_by_source[source_node] = sorted(retrieval_by_source[source_node], key=lambda x: float(x.score), reverse=True)
 
         rules_by_source: dict[str, list[Mapping]] = {p: [] for p in source_paths}
         if flags["rules"]:
@@ -891,6 +895,11 @@ class AdaptiveCandidateRankerPipeline:
         llm_explicit_no_match_sources: set[str] = set()
 
         prompt = ""
+        llm_prompt_evidence = [
+            item
+            for source_path in source_paths
+            for item in prompt_candidates_by_source.get(source_path, [])
+        ]
         if flags["llm"]:
             prompt = build_mapping_prompt(
                 source_protocol=source_standard,
@@ -898,18 +907,23 @@ class AdaptiveCandidateRankerPipeline:
                 source_schema_summary=_schema_summary(source_model),
                 target_schema_summary=_schema_summary(target_model),
                 source_model=source_model,
-                evidence=evidence,
+                evidence=llm_prompt_evidence,
                 use_reasoning_prompt=True,
             )
 
         source_decisions: dict[str, dict[str, Any]] = {}
         semantic_calibrator = SemanticGraphCalibrator() if resolved_mode == "semantic_graph_calibrated" else None
+        adaptive_context_enabled = resolved_mode in {"adaptive_candidate_ranker", "semantic_graph_calibrated"}
         for source_path in source_paths:
             source_node = source_index[source_path]
             src_dtype = _guess_dtype(source_node)
             src_unit = _guess_unit(source_node)
             src_parent = source_parent.get(source_node.id, "")
-            src_tokens = _path_tokens(source_path) | _path_tokens(src_parent)
+            src_tokens = (
+                _context_identity_tokens(source_path, src_parent, _node_text(source_node))
+                if adaptive_context_enabled
+                else set()
+            )
             signature_counts: dict[str, int] = {}
             for target_path in candidates_by_source[source_path]:
                 signature = _semantic_signature(target_index.get(target_path))
@@ -932,9 +946,18 @@ class AdaptiveCandidateRankerPipeline:
                 parent_sim = _lexical_similarity(src_parent, target_parent.get(target_node.id, "")) if src_parent or target_parent.get(target_node.id, "") else 0.5
                 rule_hit = 1.0 if "rules" in state.support else 0.0
                 target_parent_path = target_parent.get(target_node.id, "")
-                target_tokens = _path_tokens(target_path) | _path_tokens(str((target_node.attributes or {}).get("parent_path", ""))) | _path_tokens(target_parent_path)
-                context_overlap = len(src_tokens & target_tokens)
-                context_score = min(1.0, context_overlap / 3.0) if target_tokens else 0.0
+                target_tokens = (
+                    _context_identity_tokens(
+                        target_path,
+                        str((target_node.attributes or {}).get("parent_path", "")),
+                        target_parent_path,
+                        _node_text(target_node),
+                    )
+                    if adaptive_context_enabled
+                    else set()
+                )
+                context_overlap = len(src_tokens & target_tokens) if adaptive_context_enabled else 0
+                context_score = 1.0 if context_overlap > 0 else 0.0
                 duplicate_count = signature_counts.get(_semantic_signature(target_node), 1)
                 duplicate_penalty = max(0.0, min(0.2, (duplicate_count - 1) * 0.05))
                 if context_score > 0.0:
@@ -1014,7 +1037,9 @@ class AdaptiveCandidateRankerPipeline:
                         + datatype_compat * 0.13
                         + unit_compat * 0.11
                         + parent_sim * 0.06
-                        + context_score * 0.06
+                        # Explicit cross-standard context identity is the strongest
+                        # disambiguator when many candidates share signal, unit and dtype.
+                        + context_score * 0.34
                         + retrieval_score * 0.16
                         + signal_family * 0.11
                         + instance_alignment * 0.18
@@ -1067,7 +1092,11 @@ class AdaptiveCandidateRankerPipeline:
                             )
                         else:
                             continue
-                    source_candidates = [str(i.payload.get("candidate_path", "")).strip() for i in retrieval_by_source.get(source_path, []) if str(i.payload.get("candidate_path", "")).strip()]
+                    source_candidates = [
+                        str(i.payload.get("candidate_path", "")).strip()
+                        for i in prompt_candidates_by_source.get(source_path, [])
+                        if str(i.payload.get("candidate_path", "")).strip()
+                    ]
                     if source_candidates and normalized.target_path not in source_candidates:
                         snapped_target = ""
                         if len(source_candidates) == 1:
@@ -1350,7 +1379,12 @@ class AdaptiveCandidateRankerPipeline:
                         for item in items
                     ]
                     for source_node, items in retrieval_by_source.items()
-                } if (flags["retrieval"] or target_candidates) else {}),
+                } if flags["retrieval"] else {}),
+                "llm_prompt_candidates": {
+                    source_node: [str(item.payload.get("candidate_path", "")) for item in items]
+                    for source_node, items in prompt_candidates_by_source.items()
+                    if items
+                },
                 "rules": {k: [m.model_dump() for m in v] for k, v in rules_by_source.items()},
                 "rule_engine": {k: [m.model_dump() for m in v] for k, v in rules_by_source.items()},
                 "llm": {k: [m.model_dump() for m in v] for k, v in llm_by_source.items()},

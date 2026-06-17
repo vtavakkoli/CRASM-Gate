@@ -11,6 +11,7 @@ def test_write_report_emits_canonical_outputs(tmp_path):
             "recall": 0.5,
             "f1": 0.444,
             "validity_pass_rate": 0.8,
+            "sample_top1_count": 24,
             "violation_counts": {
                 "mapping_type_invalid": 2,
                 "target_id_format": 1,
@@ -24,6 +25,7 @@ def test_write_report_emits_canonical_outputs(tmp_path):
             "recall": 0.6,
             "f1": 0.646,
             "validity_pass_rate": 0.9,
+            "sample_top1_count": 24,
             "violation_counts": {},
         },
     ]
@@ -39,6 +41,11 @@ def test_write_report_emits_canonical_outputs(tmp_path):
 
     payload = json.loads((tmp_path / "report.json").read_text())
     assert payload["canonical_metric_keys"] == ["precision", "recall", "f1", "validity_pass_rate", "violation_counts"]
+
+    summary = {row["scenario"]: row for row in payload["summary_table"]}
+    assert summary["baseline"]["samples"] == 24
+    assert summary["full_framework"]["samples"] == 24
+    assert "runs" not in summary["full_framework"]
 
     reasons = {r["reason"]: r["count"] for r in payload["why_validity_low"]}
     assert reasons["mapping_type_invalid"] == 2

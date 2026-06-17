@@ -20,6 +20,24 @@ def _fmt_pm(mean_value: float, std_value: float) -> str:
     return f"{_fmt(mean_value)} ± {_fmt(std_value)}"
 
 
+def _sample_count(row: dict) -> int:
+    """Return the number of evaluated samples represented by one metric row.
+
+    The benchmark stores one metrics row per pair/scenario/seed, so ``runs`` is
+    usually 1 even when hundreds of samples were evaluated. Prefer the explicit
+    sample-level count and fall back to dataset/ground-truth cardinality for
+    legacy artifacts.
+    """
+    for key in ("sample_top1_count", "dataset_count", "gt_count", "pred_count"):
+        try:
+            value = int(row.get(key, 0) or 0)
+        except (TypeError, ValueError):
+            value = 0
+        if value > 0:
+            return value
+    return 0
+
+
 def _mark_pair_winners(rows: list[dict]) -> dict[str, float]:
     best_by_pair: dict[str, float] = {}
     for row in rows:
@@ -226,6 +244,7 @@ def _aggregate_rows_by_scenario_type(rows: list[dict]) -> list[dict]:
                 "scenarios": ", ".join(scenario_set),
                 "pairs_covered": ", ".join(pair_set),
                 "runs": len(items),
+                "samples": sum(_sample_count(i) for i in items),
                 "precision_mean": precision_stats["mean"],
                 "precision_std": precision_stats["std"],
                 "recall_mean": recall_stats["mean"],
@@ -260,6 +279,7 @@ def _aggregate_rows(rows: list[dict]) -> list[dict]:
                 "pair": scenario.split("::", 1)[0] if "::" in scenario else "aggregate",
                 "baseline": scenario.split("::", 1)[1] if "::" in scenario else scenario,
                 "runs": len(items),
+                "samples": sum(_sample_count(i) for i in items),
                 "precision_mean": precision_stats["mean"],
                 "precision_std": precision_stats["std"],
                 "recall_mean": recall_stats["mean"],
@@ -288,6 +308,7 @@ def _aggregate_rows_by_scenario(rows: list[dict]) -> list[dict]:
                 "workflow": _scenario_workflow(scenario),
                 "pairs_covered": ", ".join(pair_set),
                 "runs": len(items),
+                "samples": sum(_sample_count(i) for i in items),
                 "f1_mean": f1_stats["mean"],
                 "f1_std": f1_stats["std"],
                 "validity_mean": validity_stats["mean"],
@@ -295,6 +316,44 @@ def _aggregate_rows_by_scenario(rows: list[dict]) -> list[dict]:
             }
         )
     return sorted(aggregated, key=lambda r: r["f1_mean"], reverse=True)
+
+def _aggregate_difficulty(rows: list[dict]) -> list[dict]:
+    """Aggregate sample-level accuracy by pair, scenario and difficulty."""
+    buckets: dict[tuple[str, str, str], dict[str, float]] = {}
+    for row in rows:
+        pair = str(row.get("pair", "aggregate"))
+        scenario = _scenario_baseline(row)
+        per_difficulty = row.get("per_difficulty") or {}
+        if not isinstance(per_difficulty, dict):
+            continue
+        for difficulty, metrics in per_difficulty.items():
+            if not isinstance(metrics, dict):
+                continue
+            count = int(metrics.get("count", 0) or 0)
+            accuracy = float(metrics.get("accuracy", 0.0) or 0.0)
+            key = (pair, scenario, str(difficulty))
+            bucket = buckets.setdefault(key, {"samples": 0.0, "matched": 0.0})
+            bucket["samples"] += count
+            bucket["matched"] += accuracy * count
+
+    out: list[dict] = []
+    difficulty_order = {"easy": 0, "medium": 1, "hard": 2, "unknown": 3}
+    for (pair, scenario, difficulty), values in buckets.items():
+        samples = int(values["samples"])
+        out.append(
+            {
+                "pair": pair,
+                "scenario": scenario,
+                "difficulty": difficulty,
+                "samples": samples,
+                "accuracy": values["matched"] / samples if samples else 0.0,
+            }
+        )
+    return sorted(
+        out,
+        key=lambda row: (row["pair"], row["scenario"], difficulty_order.get(row["difficulty"], 99), row["difficulty"]),
+    )
+
 
 def _metric(row: dict, key: str) -> float:
     return float(row.get(key, 0.0))
@@ -339,6 +398,7 @@ def write_report(run_dir: Path, rows: list[dict]) -> None:
                 "f1": _metric(row, "f1"),
                 "validity_pass_rate": _metric(row, "validity_pass_rate"),
                 "violation_counts": row.get("violation_counts") or {},
+                "samples": _sample_count(row),
             }
         )
 
@@ -346,6 +406,7 @@ def write_report(run_dir: Path, rows: list[dict]) -> None:
     aggregated_rows = _aggregate_rows(rows)
     scenario_grouped_rows = _aggregate_rows_by_scenario(rows)
     scenario_type_rows = _aggregate_rows_by_scenario_type(rows)
+    difficulty_rows = _aggregate_difficulty(rows)
     violations = _aggregate_violations(canonical_rows)
     violation_rows = [
         {"violation_type": k, "count": v}
@@ -358,7 +419,7 @@ def write_report(run_dir: Path, rows: list[dict]) -> None:
         {
             "pair": r["pair"],
             "scenario": r["baseline"],
-            "runs": r["runs"],
+            "samples": r["samples"],
             "f1_mean ± SD": _fmt_pm(r["f1_mean"], r["f1_std"]),
             "validity_mean ± SD": _fmt_pm(r["validity_mean"], r["validity_std"]),
             "winner": "✓" if best_f1_by_pair.get(str(r["pair"]), -1.0) > 0.0 and abs(float(r["f1_mean"]) - best_f1_by_pair.get(str(r["pair"]), -1.0)) < 1e-12 else "",
@@ -372,6 +433,7 @@ def write_report(run_dir: Path, rows: list[dict]) -> None:
         "aggregated_scenario_summary": aggregated_rows,
         "scenario_grouped_summary": scenario_grouped_rows,
         "scenario_type_summary": scenario_type_rows,
+        "difficulty_summary": difficulty_rows,
         "why_validity_low": validity_breakdown,
         "top_violations": violation_rows,
         "scenarios": canonical_rows,
@@ -393,6 +455,7 @@ def write_report(run_dir: Path, rows: list[dict]) -> None:
                 "retrieval_recall_at_5",
                 "latency_per_sample_s",
                 "runtime_per_scenario_s",
+                "samples",
             ],
         )
         writer.writeheader()
@@ -409,6 +472,7 @@ def write_report(run_dir: Path, rows: list[dict]) -> None:
                     "retrieval_recall_at_5": row.get("retrieval_recall_at_5", 0.0),
                     "latency_per_sample_s": row.get("latency_per_sample_s", 0.0),
                     "runtime_per_scenario_s": row.get("runtime_per_scenario_s", 0.0),
+                    "samples": _sample_count(row),
                 }
             )
     with (metrics_dir / "scenario_type_summary.csv").open("w", newline="") as fp:
@@ -418,6 +482,7 @@ def write_report(run_dir: Path, rows: list[dict]) -> None:
                 "scenario_type",
                 "scenario_count",
                 "runs",
+                "samples",
                 "precision_mean",
                 "precision_std",
                 "recall_mean",
@@ -447,6 +512,7 @@ def write_report(run_dir: Path, rows: list[dict]) -> None:
                 "pair",
                 "scenario",
                 "runs",
+                "samples",
                 "precision_mean",
                 "precision_std",
                 "recall_mean",
@@ -467,6 +533,7 @@ def write_report(run_dir: Path, rows: list[dict]) -> None:
                     "pair": row["pair"],
                     "scenario": row["baseline"],
                     "runs": row["runs"],
+                    "samples": row["samples"],
                     "precision_mean": row.get("precision_mean", 0.0),
                     "precision_std": row.get("precision_std", 0.0),
                     "recall_mean": row.get("recall_mean", 0.0),
@@ -481,6 +548,11 @@ def write_report(run_dir: Path, rows: list[dict]) -> None:
                 }
             )
 
+    with (metrics_dir / "difficulty_summary.csv").open("w", newline="") as fp:
+        writer = csv.DictWriter(fp, fieldnames=["pair", "scenario", "difficulty", "samples", "accuracy"])
+        writer.writeheader()
+        writer.writerows(difficulty_rows)
+
     md = [
         "# ISynKGR Benchmark Report",
         "",
@@ -493,7 +565,16 @@ def write_report(run_dir: Path, rows: list[dict]) -> None:
         "Canonical metric keys consumed from evaluator: `precision`, `recall`, `f1`, `validity_pass_rate`, `violation_counts`.",
         "",
         "## Main results",
-        _markdown_table(summary_rows, ["pair", "scenario", "runs", "f1_mean ± SD", "validity_mean ± SD", "winner"]),
+        _markdown_table(summary_rows, ["pair", "scenario", "samples", "f1_mean ± SD", "validity_mean ± SD", "winner"]),
+        "",
+        "## Accuracy by difficulty",
+        _markdown_table(
+            [
+                {**row, "accuracy": _fmt(row["accuracy"])}
+                for row in difficulty_rows
+            ] or [{"pair": "none", "scenario": "none", "difficulty": "none", "samples": 0, "accuracy": "0.000"}],
+            ["pair", "scenario", "difficulty", "samples", "accuracy"],
+        ),
         "",
         "## Cumulative scenario-type summary (all scenario families)",
         _markdown_table(
@@ -502,6 +583,7 @@ def write_report(run_dir: Path, rows: list[dict]) -> None:
                     "scenario_type": r["scenario_type"],
                     "scenario_count": r["scenario_count"],
                     "runs": r["runs"],
+                    "samples": r["samples"],
                     "precision_mean": _fmt(r["precision_mean"]),
                     "recall_mean": _fmt(r["recall_mean"]),
                     "f1_mean ± SD": _fmt_pm(r["f1_mean"], r["f1_std"]),
@@ -510,7 +592,7 @@ def write_report(run_dir: Path, rows: list[dict]) -> None:
                 }
                 for r in scenario_type_rows
             ],
-            ["scenario_type", "scenario_count", "runs", "precision_mean", "recall_mean", "f1_mean ± SD", "validity_mean ± SD", "latency_mean"],
+            ["scenario_type", "scenario_count", "runs", "samples", "precision_mean", "recall_mean", "f1_mean ± SD", "validity_mean ± SD", "latency_mean"],
         ),
         "",
         "## Scenario grouped summary (all pairs/seeds)",
@@ -521,12 +603,13 @@ def write_report(run_dir: Path, rows: list[dict]) -> None:
                     "workflow": r["workflow"],
                     "pairs_covered": r["pairs_covered"],
                     "runs": r["runs"],
+                    "samples": r["samples"],
                     "f1_mean ± SD": _fmt_pm(r["f1_mean"], r["f1_std"]),
                     "validity_mean ± SD": _fmt_pm(r["validity_mean"], r["validity_std"]),
                 }
                 for r in scenario_grouped_rows
             ],
-            ["scenario", "workflow", "pairs_covered", "runs", "f1_mean ± SD", "validity_mean ± SD"],
+            ["scenario", "workflow", "pairs_covered", "runs", "samples", "f1_mean ± SD", "validity_mean ± SD"],
         ),
         "",
         "## Aggregated per-scenario summary (mean/std across seeds)",
@@ -535,14 +618,14 @@ def write_report(run_dir: Path, rows: list[dict]) -> None:
                 {
                     "pair": r["pair"],
                     "scenario": r["baseline"],
-                    "runs": r["runs"],
+                    "samples": r["samples"],
                     "f1_mean ± SD": _fmt_pm(r["f1_mean"], r["f1_std"]),
                     "validity_mean ± SD": _fmt_pm(r["validity_mean"], r["validity_std"]),
                     "winner": "✓" if best_f1_by_pair.get(str(r["pair"]), -1.0) > 0.0 and abs(float(r["f1_mean"]) - best_f1_by_pair.get(str(r["pair"]), -1.0)) < 1e-12 else "",
                 }
                 for r in aggregated_rows
             ],
-            ["pair", "scenario", "runs", "f1_mean ± SD", "validity_mean ± SD", "winner"],
+            ["pair", "scenario", "samples", "f1_mean ± SD", "validity_mean ± SD", "winner"],
         ),
         "",
         "## Ablation study",
@@ -662,7 +745,12 @@ def write_report(run_dir: Path, rows: list[dict]) -> None:
         "seconds",
     )
 
-    summary_table_html = _html_table(summary_rows, ["pair", "scenario", "runs", "f1_mean ± SD", "validity_mean ± SD", "winner"])
+    summary_table_html = _html_table(summary_rows, ["pair", "scenario", "samples", "f1_mean ± SD", "validity_mean ± SD", "winner"])
+    difficulty_table_html = _html_table(
+        [{**row, "accuracy": _fmt(row["accuracy"])} for row in difficulty_rows]
+        or [{"pair": "none", "scenario": "none", "difficulty": "none", "samples": 0, "accuracy": "0.000"}],
+        ["pair", "scenario", "difficulty", "samples", "accuracy"],
+    )
     validity_table = html.escape(_markdown_table(validity_breakdown, ["reason", "count"]))
     raw_json = html.escape(json.dumps(report_payload, indent=2))
     scenario_type_table_html = _html_table(
@@ -671,13 +759,14 @@ def write_report(run_dir: Path, rows: list[dict]) -> None:
                 "scenario_type": r["scenario_type"],
                 "scenario_count": r["scenario_count"],
                 "runs": r["runs"],
+                "samples": r["samples"],
                 "f1_mean ± SD": _fmt_pm(r["f1_mean"], r["f1_std"]),
                 "validity_mean ± SD": _fmt_pm(r["validity_mean"], r["validity_std"]),
                 "latency_mean": _fmt(r["latency_mean"]),
             }
             for r in scenario_type_rows
         ],
-        ["scenario_type", "scenario_count", "runs", "f1_mean ± SD", "validity_mean ± SD", "latency_mean"],
+        ["scenario_type", "scenario_count", "runs", "samples", "f1_mean ± SD", "validity_mean ± SD", "latency_mean"],
     )
     html_content = f"""<html><head><style>
 body{{font-family:Inter,Segoe UI,Arial,sans-serif;margin:0;background:#f8fafc;color:#0f172a;}}
@@ -693,6 +782,11 @@ small{{color:#475569;}}
 <div class="card">
 <h2>Executive Summary</h2>
 {summary_table_html}
+</div>
+<div class="card">
+<h2>Accuracy by Difficulty</h2>
+<p><small>Sample-level accuracy for easy, medium, and hard challenge profiles.</small></p>
+{difficulty_table_html}
 </div>
 <div class="card">
 <h2>Cumulative Results by Scenario Type</h2>
