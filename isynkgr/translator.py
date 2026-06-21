@@ -20,7 +20,7 @@ class Translator:
         source_standard: str,
         target_standard: str,
         source_artifact_path: str | bytes | dict,
-        mode: Literal["adaptive_candidate_ranker", "hybrid", "llm_only", "rag_only", "rule_only", "graph_only", "embedding_only", "semantic_graph_calibrated"] = "adaptive_candidate_ranker",
+        mode: Literal["adaptive_candidate_ranker", "hybrid", "llm_only", "rag_only", "rule_only", "graph_only", "embedding_only", "semantic_graph_calibrated", "agentic_interpreter"] = "adaptive_candidate_ranker",
         config: TranslatorConfig | None = None,
         target_candidates: list[str] | None = None,
     ) -> TranslationResult:

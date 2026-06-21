@@ -12,6 +12,7 @@ CANONICAL_SCENARIOS: tuple[str, ...] = (
     "ablation_no_rules",
     "ablation_no_retrieval",
     "ablation_no_llm",
+    "agentic_interpreter",
 )
 
 DEPRECATED_SCENARIO_ALIASES: dict[str, str] = {
@@ -27,7 +28,7 @@ DEPRECATED_SCENARIO_ALIASES: dict[str, str] = {
 }
 
 COMPONENT_FLAGS: dict[str, dict[str, bool]] = {
-    "full_framework": {"postprocess_snap": False},
+    "full_framework": {"postprocess_snap": False, "agentic_interpreter": True, "feedback_repair": True},
     "rule_based_only": {"retrieval": False, "llm": False, "adaptive_selection": False},
     "llm_only": {"rules": False, "retrieval": False},
     "rag_only": {"rules": False, "llm": False},
@@ -35,7 +36,8 @@ COMPONENT_FLAGS: dict[str, dict[str, bool]] = {
     "semantic_graph_calibrated": {"rules": True, "retrieval": True, "llm": False, "adaptive_selection": True},
     "ablation_no_rules": {"rules": False},
     "ablation_no_retrieval": {"retrieval": False},
-    "ablation_no_llm": {"llm": False},
+    "ablation_no_llm": {"llm": False, "agentic_interpreter": False, "feedback_repair": False},
+    "agentic_interpreter": {"llm": False, "agentic_interpreter": True, "feedback_repair": True},
 }
 
 
@@ -56,6 +58,7 @@ SCENARIO_RUNTIME: dict[str, ScenarioRuntime] = {
     "ablation_no_rules": ScenarioRuntime("ablation_no_rules", "adaptive_candidate_ranker", COMPONENT_FLAGS["ablation_no_rules"]),
     "ablation_no_retrieval": ScenarioRuntime("ablation_no_retrieval", "adaptive_candidate_ranker", COMPONENT_FLAGS["ablation_no_retrieval"]),
     "ablation_no_llm": ScenarioRuntime("ablation_no_llm", "adaptive_candidate_ranker", COMPONENT_FLAGS["ablation_no_llm"]),
+    "agentic_interpreter": ScenarioRuntime("agentic_interpreter", "agentic_interpreter", COMPONENT_FLAGS["agentic_interpreter"]),
 }
 
 

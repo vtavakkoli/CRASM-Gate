@@ -208,6 +208,8 @@ def _scenario_type(scenario: str) -> str:
         return ablation_breakdown[key]
     if key.startswith("ablation_"):
         return "ablation_other"
+    if "agentic" in key:
+        return "agentic interpreter"
     if "hybrid" in key or "adaptive" in key or "full_framework" in key:
         return "full framework"
     if "rule" in key:

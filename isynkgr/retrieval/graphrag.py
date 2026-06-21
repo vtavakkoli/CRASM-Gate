@@ -26,14 +26,14 @@ def _norm(text: str) -> str:
 def _semantic_instance_ids(*values: str) -> set[str]:
     ids: set[str] = set()
     pattern = re.compile(
-        r"(?i)\b(?:pump|motor|line|pressure|temperature|temp|flow|speed|vibration|state|status|class|signal|channel)[-_ ]?(\d+)\b"
+        r"(?i)\b(?:pump|motor|line|pressure|temperature|temp|flow|speed|vibration|current|voltage|state|status|class|signal|channel)[-_ ]?(\d+)\b"
     )
     for value in values:
         text = str(value or "")
         for match in pattern.finditer(text):
             ids.add(str(int(match.group(1))))
         for match in re.finditer(r"(?i)(?:^|[;/])s=([A-Za-z]+)(\d+)\b", text):
-            if match.group(1).lower() in {"pressure", "temperature", "temp", "flow", "speed", "vibration", "state", "status", "pump", "motor"}:
+            if match.group(1).lower() in {"pressure", "temperature", "temp", "flow", "speed", "vibration", "current", "voltage", "state", "status", "pump", "motor"}:
                 ids.add(str(int(match.group(2))))
     return ids
 
@@ -94,6 +94,12 @@ _SEMANTIC_ALIASES: dict[str, str] = {
     "velocity": "speed",
     "vib": "vibration",
     "vibration": "vibration",
+    "amp": "current",
+    "amps": "current",
+    "current": "current",
+    "volt": "voltage",
+    "volts": "voltage",
+    "voltage": "voltage",
     "status": "state",
     "state": "state",
     "bool": "boolean",
@@ -111,7 +117,7 @@ _STOP_TOKENS = {
     "teds", "channel", "candidate",
 }
 
-_SIGNAL_TERMS = {"temperature", "pressure", "flow", "speed", "state", "vibration"}
+_SIGNAL_TERMS = {"temperature", "pressure", "flow", "speed", "state", "vibration", "current", "voltage"}
 
 
 def _split_semantic_tokens(*values: str) -> set[str]:

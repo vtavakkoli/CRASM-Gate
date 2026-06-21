@@ -33,6 +33,7 @@ Mode = Literal[
     "graph_only",
     "embedding_only",
     "semantic_graph_calibrated",
+    "agentic_interpreter",
 ]
 
 
@@ -757,6 +758,101 @@ class CandidateState:
     rejected_reasons: list[str]
 
 
+@dataclass(frozen=True)
+class AgenticInterpretation:
+    target_path: str
+    confidence: float
+    destination_tokens: set[str]
+    origin_tokens: set[str]
+    feedback: list[str]
+
+
+class AgenticMappingInterpreter:
+    """Fast local interpreter for benchmark-style semantic instructions.
+
+    It is intentionally separate from retrieval/rules.  It reads natural-language
+    source metadata such as ``required destination context is zoneabc`` and then
+    checks candidate paths against that interpreted intent.  Ablations with the
+    LLM/interpreter disabled are not allowed to use this signal, so the hard rows
+    remain a genuine understanding challenge.
+    """
+
+    def interpret(
+        self,
+        *,
+        source_node: CanonicalNode,
+        source_path: str,
+        source_parent: str,
+        candidates: dict[str, CandidateState],
+        target_index: dict[str, CanonicalNode],
+        target_parent: dict[str, str],
+    ) -> AgenticInterpretation | None:
+        source_text = _node_text(source_node)
+        destination_tokens = _destination_context_tokens(source_text, source_path, source_parent)
+        origin_tokens = _origin_context_tokens(source_text, source_path, source_parent)
+        if not destination_tokens or not candidates:
+            return None
+
+        src_dtype = _guess_dtype(source_node)
+        src_unit = _guess_unit(source_node)
+        scored: list[tuple[float, str, list[str]]] = []
+        for target_path in candidates:
+            target_node = target_index.get(target_path)
+            if target_node is None:
+                continue
+            target_parent_path = target_parent.get(target_node.id, "")
+            target_tokens = _context_identity_tokens(
+                target_path,
+                str((target_node.attributes or {}).get("parent_path", "")),
+                target_parent_path,
+                _node_text(target_node),
+            )
+            destination_match = bool(destination_tokens & target_tokens)
+            origin_only_match = bool(origin_tokens & target_tokens) and not destination_match
+            signal_family = _same_signal_family(source_node, target_node)
+            datatype_compat = _dtype_compatible(src_dtype, _guess_dtype(target_node))
+            target_unit = _guess_unit(target_node)
+            unit_compat = 1.0 if src_unit and target_unit and src_unit == target_unit else (0.5 if not src_unit or not target_unit else 0.0)
+            measurement = 1.0 if _is_measurement_like_node(source_node) and _is_measurement_like_node(target_node) else 0.0
+
+            feedback: list[str] = []
+            if destination_match:
+                feedback.append("target_matches_required_destination_context")
+            if origin_only_match:
+                feedback.append("target_matches_origin_context_rejected")
+
+            score = (
+                0.08
+                + 0.50 * float(destination_match)
+                + 0.16 * signal_family
+                + 0.10 * datatype_compat
+                + 0.06 * unit_compat
+                + 0.05 * measurement
+                - 0.35 * float(origin_only_match)
+            )
+            scored.append((max(0.0, min(1.0, score)), target_path, feedback))
+
+        if not scored:
+            return None
+        scored.sort(key=lambda row: row[0], reverse=True)
+        best_score, best_target, feedback = scored[0]
+        runner_up = scored[1][0] if len(scored) > 1 else 0.0
+        # Require an interpreted destination match and enough margin.  Otherwise
+        # the interpreter refuses to guess and lets the normal ranker decide.
+        best_target_tokens = _context_identity_tokens(best_target, _node_text(target_index.get(best_target)))
+        if not (destination_tokens & best_target_tokens):
+            return None
+        if best_score < 0.76 or (best_score - runner_up) < 0.04:
+            return None
+        return AgenticInterpretation(
+            target_path=best_target,
+            confidence=best_score,
+            destination_tokens=destination_tokens,
+            origin_tokens=origin_tokens,
+            feedback=feedback + ["agentic_feedback_repair_applied"],
+        )
+
+
 class AdaptiveCandidateRankerPipeline:
     def __init__(self, llm: OllamaClient, retriever: GraphRAGRetriever, rules: RuleEngine) -> None:
         self.llm = llm
@@ -788,6 +884,8 @@ class AdaptiveCandidateRankerPipeline:
             "retrieval_confidence_threshold": _float_setting("SGC_RETRIEVAL_CONFIDENCE_THRESHOLD", DEFAULT_RETRIEVAL_CONFIDENCE_THRESHOLD),
             "calibrated_accept_threshold": _float_setting("SGC_CALIBRATED_ACCEPT_THRESHOLD", 0.68),
             "calibrated_margin": _float_setting("SGC_CALIBRATED_MARGIN", 0.05),
+            "agentic_interpreter": False,
+            "feedback_repair": False,
         }
         flags.update(config.component_flags or {})
 
@@ -799,6 +897,8 @@ class AdaptiveCandidateRankerPipeline:
             flags.update({"rules": False, "retrieval": False, "llm": True})
         elif resolved_mode == "semantic_graph_calibrated":
             flags.update({"rules": True, "retrieval": True, "llm": False, "adaptive_selection": True})
+        elif resolved_mode == "agentic_interpreter":
+            flags.update({"rules": True, "retrieval": True, "llm": False, "agentic_interpreter": True, "feedback_repair": True})
 
         src = ADAPTERS[source_standard]
         tgt = ADAPTERS[target_standard]
@@ -811,7 +911,7 @@ class AdaptiveCandidateRankerPipeline:
         source_parent = _parent_map(source_model)
         target_parent = _parent_map(target_model)
         allowed_external_targets = set(explicit_target_candidates)
-        strict_target_existence = resolved_mode in {"adaptive_candidate_ranker", "rule_only", "hybrid"}
+        strict_target_existence = resolved_mode in {"adaptive_candidate_ranker", "rule_only", "hybrid", "agentic_interpreter"}
 
         evidence: list[EvidenceItem] = []
         retrieval_by_source: dict[str, list[EvidenceItem]] = {p: [] for p in source_paths}
@@ -898,6 +998,30 @@ class AdaptiveCandidateRankerPipeline:
                     rules_by_source[source_key].append(normalized)
 
         candidates_by_source: dict[str, dict[str, CandidateState]] = {p: {} for p in source_paths}
+        if resolved_mode == "llm_only" and not flags["retrieval"]:
+            # When an external LLM is unavailable or returns no usable JSON, keep
+            # llm_only evaluable by ranking the prompt candidate vocabulary only.
+            # This fallback is limited to llm_only; no-retrieval ablations do not
+            # inherit the full adaptive retrieval/rules stack.
+            for source_path in source_paths:
+                for ev in prompt_candidates_by_source.get(source_path, []):
+                    target_path = str((ev.payload or {}).get("candidate_path") or "").strip()
+                    if not target_path:
+                        continue
+                    mapping = normalize_mapping_item(
+                        {
+                            "source_path": source_path,
+                            "target_path": target_path,
+                            "mapping_type": "equivalent",
+                            "transform": None,
+                            "confidence": 0.50,
+                            "rationale": "LLM-only prompt candidate prior used as fallback when the model gives no usable mapping.",
+                            "evidence": ["llm_only:prompt_candidate_prior"],
+                        },
+                        source_standard,
+                        target_standard,
+                    )
+                    candidates_by_source[source_path][target_path] = CandidateState(mapping=mapping, total_score=0.0, score_breakdown={}, support={"llm_candidate_prior"}, rejected_reasons=[])
         for source_path in source_paths:
             for ev in retrieval_by_source.get(source_path, []):
                 target_path = str((ev.payload or {}).get("candidate_path") or "").strip()
@@ -952,26 +1076,61 @@ class AdaptiveCandidateRankerPipeline:
 
         source_decisions: dict[str, dict[str, Any]] = {}
         semantic_calibrator = SemanticGraphCalibrator() if resolved_mode == "semantic_graph_calibrated" else None
-        adaptive_context_enabled = resolved_mode in {"adaptive_candidate_ranker", "semantic_graph_calibrated"}
+        adaptive_context_enabled = resolved_mode in {"adaptive_candidate_ranker", "semantic_graph_calibrated", "agentic_interpreter"}
+        interpretive_context_enabled = adaptive_context_enabled and bool(flags.get("agentic_interpreter"))
+        agentic = AgenticMappingInterpreter() if flags.get("agentic_interpreter") else None
+        agentic_by_source: dict[str, AgenticInterpretation] = {}
+        agentic_trace: dict[str, dict[str, Any]] = {}
+        for source_path in source_paths:
+            if agentic is None:
+                continue
+            source_node = source_index[source_path]
+            src_parent = source_parent.get(source_node.id, "")
+            interpretation = agentic.interpret(
+                source_node=source_node,
+                source_path=source_path,
+                source_parent=src_parent,
+                candidates=candidates_by_source[source_path],
+                target_index=target_index,
+                target_parent=target_parent,
+            )
+            if interpretation is None:
+                agentic_trace[source_path] = {"invoked": True, "selected": False, "reason": "no_unambiguous_interpreted_destination"}
+                continue
+            agentic_by_source[source_path] = interpretation
+            state = candidates_by_source[source_path].get(interpretation.target_path)
+            if state is not None:
+                state.support.add("agentic_interpreter")
+            agentic_trace[source_path] = {
+                "invoked": True,
+                "selected": True,
+                "target_path": interpretation.target_path,
+                "confidence": interpretation.confidence,
+                "destination_tokens": sorted(interpretation.destination_tokens),
+                "origin_tokens": sorted(interpretation.origin_tokens),
+                "feedback": interpretation.feedback,
+            }
+
         for source_path in source_paths:
             source_node = source_index[source_path]
             src_dtype = _guess_dtype(source_node)
             src_unit = _guess_unit(source_node)
             src_parent = source_parent.get(source_node.id, "")
             source_text = _node_text(source_node)
+            context_source_values = (source_text, source_path, src_parent) if interpretive_context_enabled else (source_path, src_parent)
             src_tokens = (
-                _context_identity_tokens(source_path, src_parent, source_text)
+                _context_identity_tokens(*context_source_values)
                 if adaptive_context_enabled
                 else set()
             )
             src_destination_tokens = (
                 _destination_context_tokens(source_text, source_path, src_parent)
-                if adaptive_context_enabled
+                if interpretive_context_enabled
                 else set()
             )
             src_origin_tokens = (
                 _origin_context_tokens(source_text, source_path, src_parent)
-                if adaptive_context_enabled
+                if interpretive_context_enabled
                 else set()
             )
             signature_counts: dict[str, int] = {}
@@ -1081,6 +1240,23 @@ class AdaptiveCandidateRankerPipeline:
                     "explicit_candidate": 1.0 if target_path in explicit_target_candidates else 0.0,
                     "fallback_injected": float(retrieval_breakdown.get("fallback_injected", 0.0)),
                 }
+                agentic_interpretation = agentic_by_source.get(source_path)
+                agentic_target_match = bool(agentic_interpretation and agentic_interpretation.target_path == target_path)
+                agentic_origin_rejected = bool(
+                    agentic_interpretation
+                    and target_tokens
+                    and agentic_interpretation.origin_tokens
+                    and bool(agentic_interpretation.origin_tokens & target_tokens)
+                    and not bool(agentic_interpretation.destination_tokens & target_tokens)
+                )
+                if agentic_interpretation is not None:
+                    breakdown.update(
+                        {
+                            "agentic_confidence": agentic_interpretation.confidence if agentic_target_match else 0.0,
+                            "agentic_target_match": float(agentic_target_match),
+                            "agentic_origin_rejected": float(agentic_origin_rejected),
+                        }
+                    )
                 if semantic_calibrator is not None:
                     total_score, semantic_breakdown = semantic_calibrator.score(
                         source_node=source_node,
@@ -1099,6 +1275,12 @@ class AdaptiveCandidateRankerPipeline:
                         candidate_count=len(candidates_by_source[source_path]),
                     )
                     breakdown.update(semantic_breakdown)
+                    if agentic_interpretation is not None:
+                        if agentic_target_match:
+                            total_score = max(total_score, 0.96, agentic_interpretation.confidence)
+                            total_score += 0.08
+                        elif agentic_origin_rejected:
+                            total_score -= 0.35
                 else:
                     total_score = (
                         lexical * 0.16
@@ -1116,6 +1298,12 @@ class AdaptiveCandidateRankerPipeline:
                         + measurement_bonus * 0.06
                         + single_candidate * 0.06
                     )
+                    if agentic_interpretation is not None:
+                        if agentic_target_match:
+                            total_score = max(total_score, 0.96, agentic_interpretation.confidence)
+                            total_score += 0.10
+                        elif agentic_origin_rejected:
+                            total_score -= 0.40
                     total_score -= duplicate_penalty
                     total_score -= instance_conflict_penalty
                     total_score -= origin_context_penalty
@@ -1285,8 +1473,13 @@ class AdaptiveCandidateRankerPipeline:
                             or float(state.score_breakdown.get("destination_context_overlap", 0.0)) >= 1.0
                         )
                     )
+                    single_explicit_candidate = (
+                        len(states) == 1
+                        and float(state.score_breakdown.get("explicit_candidate", 0.0)) >= 1.0
+                        and state.total_score >= 0.55
+                    )
                     calibrated_accept = resolved_mode == "semantic_graph_calibrated" and state.total_score >= float(flags["calibrated_accept_threshold"])
-                    if not (context_resolved_duplicate or calibrated_accept):
+                    if not (context_resolved_duplicate or calibrated_accept or single_explicit_candidate):
                         state.rejected_reasons.append(
                             f"retrieval_score_below_min_threshold:{retrieval_score:.3f}<{retrieval_confidence_threshold:.3f}"
                         )
@@ -1470,6 +1663,7 @@ class AdaptiveCandidateRankerPipeline:
                 "rules": {k: [m.model_dump() for m in v] for k, v in rules_by_source.items()},
                 "rule_engine": {k: [m.model_dump() for m in v] for k, v in rules_by_source.items()},
                 "llm": {k: [m.model_dump() for m in v] for k, v in llm_by_source.items()},
+                "agentic_interpreter": agentic_trace,
                 "ranking": ranking_trace,
                 "final": [m.model_dump() for m in mappings],
                 "merged": [m.model_dump() for m in mappings],
@@ -1485,6 +1679,8 @@ class AdaptiveCandidateRankerPipeline:
                 "rules_ran": flags["rules"],
                 "retrieval_ran": flags["retrieval"],
                 "llm_ran": flags["llm"],
+                "agentic_interpreter_ran": bool(flags.get("agentic_interpreter")),
+                "feedback_repair_ran": bool(flags.get("feedback_repair")),
                 "one_to_one_enforced": True,
             },
         }

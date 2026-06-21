@@ -360,6 +360,8 @@ def main() -> None:
                 "rules_ran": bool(execution.get("rules_ran", False)),
                 "retrieval_ran": bool(execution.get("retrieval_ran", False)),
                 "llm_ran": bool(execution.get("llm_ran", False)),
+                "agentic_interpreter_ran": bool(execution.get("agentic_interpreter_ran", False)),
+                "feedback_repair_ran": bool(execution.get("feedback_repair_ran", False)),
                 "candidate_snapping_ran": bool(execution.get("candidate_snapping_ran", False)),
                 "final_mapping_source": execution.get("final_mapping_source", "unknown"),
                 "generation_cardinality_applied": generation_cardinality_applied,
@@ -408,6 +410,7 @@ def main() -> None:
             f"rule={json.dumps(component_debug.get('rule_engine', []), ensure_ascii=False)} "
             f"retrieval={json.dumps(component_debug.get('retrieval', []), ensure_ascii=False)} "
             f"llm={json.dumps(component_debug.get('llm', []), ensure_ascii=False)} "
+            f"agentic={json.dumps(component_debug.get('agentic_interpreter', {}), ensure_ascii=False)} "
             f"merged={json.dumps(component_debug.get('merged', [m.model_dump() for m in result.mappings]), ensure_ascii=False)} "
             f"ground_truth={expected_target}"
         )
@@ -526,6 +529,8 @@ def main() -> None:
                 "rules_ran": sum(1 for row in execution_trace if row.get("rules_ran")),
                 "retrieval_ran": sum(1 for row in execution_trace if row.get("retrieval_ran")),
                 "llm_ran": sum(1 for row in execution_trace if row.get("llm_ran")),
+                "agentic_interpreter_ran": sum(1 for row in execution_trace if row.get("agentic_interpreter_ran")),
+                "feedback_repair_ran": sum(1 for row in execution_trace if row.get("feedback_repair_ran")),
                 "candidate_snapping_ran": sum(1 for row in execution_trace if row.get("candidate_snapping_ran")),
             },
             "average_candidate_count": sum(float(row.get("candidate_count", 0)) for row in execution_trace) / len(execution_trace),
