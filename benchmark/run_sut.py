@@ -392,7 +392,7 @@ def main() -> None:
             }
         )
 
-        if mode in {"llm_only", "rag_only", "adaptive_candidate_ranker", "hybrid"}:
+        if llm_trace_item["llm_prompt"] or llm_trace_item["llm_output"] or mode == "llm_only":
             log(
                 "[LLM-TRACE] "
                 f"sample={sample_path.name} expected_target={expected_target or '<none>'} "

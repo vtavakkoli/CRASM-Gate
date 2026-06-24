@@ -148,7 +148,8 @@ def run_scenario(args: argparse.Namespace) -> int:
     (logs_dir / "run.log").write_text(json.dumps(header) + "\n")
     ollama_host = normalize_ollama_host(args.ollama_host)
 
-    if mode in {"adaptive_candidate_ranker", "llm_only", "rag_only"}:
+    llm_enabled = bool(component_flags.get("llm", True))
+    if llm_enabled and mode in {"adaptive_candidate_ranker", "llm_only", "hybrid"}:
         timeout_s = int(os.getenv("OLLAMA_READY_TIMEOUT_S", "120"))
         ollama_host = wait_for_ollama(ollama_host, timeout_s=timeout_s)
 
