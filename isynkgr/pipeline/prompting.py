@@ -127,6 +127,9 @@ def build_mapping_prompt(
         "12) Do not map generic labels to pressure/temperature/current/etc. unless explicit evidence exists in source metadata.\n"
         "13) If multiple semantically-equivalent candidates remain unresolved by context, output mapping_type='no_match' with empty target_path.\n"
         "14) Never invent target paths outside provided target candidates.\n"
+        "15) Hard context rows may contain both 'origin context is X' and 'required destination context is Y'. "
+        "You must map to the candidate whose path/parent contains Y, and you must reject candidates that contain only X.\n"
+        "16) Do not solve hard rows by same-signal retrieval alone. The correct target requires interpreting the source metadata role: origin is source-side provenance, destination is the required target context.\n"
         "Input context:\n"
         f"{json.dumps(payload, ensure_ascii=False)}"
     )
