@@ -14,7 +14,7 @@ from isynkgr.utils.hashing import stable_hash
 
 _RETRYABLE_HTTP_STATUS = {408, 429, 500, 502, 503, 504}
 _DEFAULT_GENERATE_TIMEOUT_S = 360.0  # long local models can exceed the previous 60 s socket timeout
-_DEFAULT_GENERATE_MAX_RETRIES = 1  # retry once when local models emit malformed JSON or transient HTTP errors
+_DEFAULT_GENERATE_MAX_RETRIES = 0  # fail fast by default; opt in to retries with OLLAMA_GENERATE_MAX_RETRIES
 
 
 def _env_float(name: str, default: float) -> float:
@@ -54,6 +54,10 @@ class OllamaClient:
         self.generate_timeout_s = max(1.0, _env_float("OLLAMA_GENERATE_TIMEOUT_S", timeout_default))
         self.max_retries = max(0, _env_int("OLLAMA_GENERATE_MAX_RETRIES", _DEFAULT_GENERATE_MAX_RETRIES))
         self.retry_backoff_s = max(0.0, _env_float("OLLAMA_GENERATE_RETRY_BACKOFF_S", 2.0))
+        # Bound generation length so slow local models cannot spend minutes producing
+        # oversized/malformed JSON. Override when benchmarking larger prompts.
+        self.num_predict = max(16, _env_int("OLLAMA_NUM_PREDICT", 512))
+        self.num_ctx = max(0, _env_int("OLLAMA_NUM_CTX", 0))
 
     def _log_io(self, event: str, payload: dict) -> None:
         record = {
@@ -95,13 +99,16 @@ class OllamaClient:
         return parsed
 
     def _call_generate(self, endpoint: str, prompt: str, seed: int) -> dict:
+        options = {"seed": seed, "temperature": 0, "num_predict": self.num_predict}
+        if self.num_ctx > 0:
+            options["num_ctx"] = self.num_ctx
         body = {
             "model": self.model,
             "prompt": prompt,
             "stream": False,
             "format": "json",
             "think": False,
-            "options": {"seed": seed, "temperature": 0},
+            "options": options,
         }
         self._log_io("request", {"endpoint": endpoint, "timeout_s": self.generate_timeout_s, "request_body": body})
         req = urllib.request.Request(endpoint, data=json.dumps(body).encode(), headers={"Content-Type": "application/json"})
@@ -165,7 +172,7 @@ class OllamaClient:
             "message": "Ollama request failed",
             "attempts": errors,
             "timeout_s": self.generate_timeout_s,
-            "hint": "Local generation can be slow or may emit malformed JSON. Increase OLLAMA_GENERATE_TIMEOUT_S, set OLLAMA_GENERATE_MAX_RETRIES, check OLLAMA_BASE_URL, and ensure /api/generate is healthy.",
+            "hint": "Local generation can be slow or may emit malformed JSON. Lower OLLAMA_GENERATE_TIMEOUT_S for fail-fast runs, raise OLLAMA_NUM_PREDICT only if JSON is truncated, opt in to OLLAMA_GENERATE_MAX_RETRIES only when retry latency is acceptable, check OLLAMA_BASE_URL, and ensure /api/generate is healthy.",
         }
         parsed = {"mappings": [], "_llm_error": llm_error}
         self.last_error = llm_error
