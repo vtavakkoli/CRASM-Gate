@@ -73,6 +73,48 @@ def test_complete_json_does_not_cache_failed_calls(monkeypatch: pytest.MonkeyPat
     assert any(json.loads(line)["event"] == "error" for line in log_path.read_text().splitlines())
 
 
+def test_complete_json_fails_fast_without_default_retry(monkeypatch: pytest.MonkeyPatch, tmp_path):
+    cache = JsonCache(root=str(tmp_path / "cache"))
+    monkeypatch.delenv("OLLAMA_GENERATE_MAX_RETRIES", raising=False)
+    monkeypatch.setenv("OLLAMA_IO_LOG", str(tmp_path / "ollama_io.jsonl"))
+    client = OllamaClient(model="demo", base_url="http://example", cache=cache)
+
+    calls: list[str] = []
+
+    def _raise(req, timeout=0):  # noqa: ANN001
+        calls.append(req.full_url)
+        raise OSError("timed out")
+
+    monkeypatch.setattr("urllib.request.urlopen", _raise)
+
+    result = client.complete_json("prompt", "MappingList", 42)
+
+    assert result.get("_llm_error", {}).get("type") == "llm_request_failed"
+    assert calls == ["http://example/api/generate"]
+
+
+def test_complete_json_caps_generation_tokens(monkeypatch: pytest.MonkeyPatch, tmp_path):
+    cache = JsonCache(root=str(tmp_path / "cache"))
+    monkeypatch.setenv("OLLAMA_IO_LOG", str(tmp_path / "ollama_io.jsonl"))
+    monkeypatch.setenv("OLLAMA_NUM_PREDICT", "123")
+    monkeypatch.setenv("OLLAMA_NUM_CTX", "2048")
+    client = OllamaClient(model="demo", base_url="http://example", cache=cache)
+
+    request_bodies: list[dict] = []
+
+    def _fake_urlopen(req, timeout=0):  # noqa: ANN001
+        request_bodies.append(json.loads(req.data.decode()))
+        return _FakeResponse({"response": json.dumps({"mappings": []})})
+
+    monkeypatch.setattr("urllib.request.urlopen", _fake_urlopen)
+
+    result = client.complete_json("prompt", "MappingList", 42)
+
+    assert result["mappings"] == []
+    assert request_bodies[0]["options"]["num_predict"] == 123
+    assert request_bodies[0]["options"]["num_ctx"] == 2048
+
+
 def test_complete_json_extracts_json_from_wrapped_model_response(monkeypatch: pytest.MonkeyPatch, tmp_path):
     cache = JsonCache(root=str(tmp_path / "cache"))
     monkeypatch.setenv("OLLAMA_IO_LOG", str(tmp_path / "ollama_io.jsonl"))
