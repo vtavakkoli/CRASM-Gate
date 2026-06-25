@@ -194,36 +194,6 @@ Run all tests:
 PYTHONPATH=. pytest
 ```
 
-## Suggested repository name
-
-Recommended final repository name:
-
-```text
-Agentic-ISynKGR
-```
-
-Recommended paper-style title:
-
-```text
-Agentic-ISynKGR: Agentic Semantic Interpretation for Cross-Standard Industrial Knowledge Mapping
-```
-
-Why this name is better than `SGC-ISynKGR`:
-
-- The strongest new method is now `agentic_interpreter`, not only `semantic_graph_calibrated`.
-- The name still keeps continuity with ISynKGR.
-- It is clear for reviewers: the repository is about agentic semantic interoperability, not only graph calibration.
-- It is short enough for GitHub, papers, and citations.
-
-Alternative names:
-
-```text
-ISynKGR-Agentic
-Agentic-SGC-ISynKGR
-AISI-Map
-Agentic Industrial Mapping Benchmark
-```
-
 ## Notes
 
 - LLM-based scenarios require a reachable Ollama endpoint.
