@@ -87,7 +87,6 @@ The latest benchmark covers **6 cross-standard mapping pairs**, **10 canonical s
 | Scenario | Samples | F1 mean ± SD | Validity mean ± SD | Mean latency / sample (s) |
 |---|---:|---:|---:|---:|
 | `full_framework` | 1440 | 0.994 ± 0.015 | 1.000 ± 0.000 | 19.579 |
-| `agentic_interpreter` | 1440 | 0.993 ± 0.017 | 1.000 ± 0.000 | 0.082 |
 | `llm_only` | 1440 | 0.526 ± 0.112 | 1.000 ± 0.000 | 30.740 |
 | `ablation_no_rules` | 1440 | 0.493 ± 0.100 | 1.000 ± 0.000 | 18.749 |
 | `ablation_no_retrieval` | 1440 | 0.459 ± 0.166 | 0.999 ± 0.003 | 6.290 |
