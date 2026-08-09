@@ -5,10 +5,6 @@ import json
 from pathlib import Path
 from typing import Sequence
 
-from isynkgr.evaluation.benchmark_runner import main as run_bench_main
-from isynkgr.evaluation.data_gen.generate_ground_truth import generate as gen_gt
-from isynkgr.evaluation.data_gen.generate_samples import generate as gen_samples
-from isynkgr.evaluation.data_gen.validate_data import main as validate
 from isynkgr.pipeline.adaptive_candidate_ranker import Mode, TranslatorConfig
 from isynkgr.translator import Translator
 
@@ -103,6 +99,12 @@ def translate_cli(argv: Sequence[str] | None = None) -> int:
 
 
 def gen_samples_main() -> None:
+    # Imported lazily so installing the runtime translator does not load the
+    # research/benchmark stack unless this command is explicitly requested.
+    from isynkgr.evaluation.data_gen.generate_ground_truth import generate as gen_gt
+    from isynkgr.evaluation.data_gen.generate_samples import generate as gen_samples
+    from isynkgr.evaluation.data_gen.validate_data import main as validate
+
     samples = Path("data/samples")
     gt = Path("data/ground_truth")
     gen_samples(samples, 100)
@@ -111,4 +113,6 @@ def gen_samples_main() -> None:
 
 
 def run_bench_cli() -> None:
+    from isynkgr.evaluation.benchmark_runner import main as run_bench_main
+
     run_bench_main()
