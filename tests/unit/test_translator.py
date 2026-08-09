@@ -99,3 +99,13 @@ def test_translate_preserves_in_memory_payload() -> None:
     translator.translate("iso15926", "aas", payload, mode="rule_only")
 
     assert pipeline.calls[0]["raw"] is payload
+
+
+def test_long_text_payload_is_not_treated_as_a_filesystem_path() -> None:
+    pipeline = FakePipeline()
+    translator = _translator(pipeline)
+    payload = "<UANodeSet>" + ("x" * 5000) + "</UANodeSet>"
+
+    translator.translate("opcua", "aas", payload, mode="rule_only")
+
+    assert pipeline.calls[0]["raw"] == payload
