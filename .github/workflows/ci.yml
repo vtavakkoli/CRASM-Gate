@@ -29,8 +29,11 @@ jobs:
       - name: Run delivery unit tests
         run: make unit-test
 
-      - name: Build distribution
+      - name: Build Python distribution
         run: python -m build
 
       - name: Smoke-test installed CLI
         run: isynkgr-translate --help
+
+      - name: Build runtime container
+        run: docker build -f docker/runtime/Dockerfile -t agentic-isynkgr:ci .
