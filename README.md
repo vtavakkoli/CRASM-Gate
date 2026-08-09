@@ -202,20 +202,6 @@ For the reviewer-facing scientific contract:
 PYTHONPATH=. pytest tests/test_scientific_contract.py
 ```
 
-## Paper
-
-The revised IEEE manuscript is in [`paper/Agentic_ISynKGR_IEEE.tex`](paper/Agentic_ISynKGR_IEEE.tex). It includes:
-
-- deterministic-vs-LLM execution ownership;
-- candidate-constrained problem definition;
-- candidate provenance and gold-isolation discussion;
-- 10-configuration / 14,400-evaluation results;
-- deterministic `agentic_interpreter` control;
-- AAS/OPC UA structural-scope clarification;
-- explicit ISO 15926 limitation;
-- threats to validity and reproducibility details.
-
-See [`paper/README.md`](paper/README.md) for build instructions.
 
 ## Important limitations
 
