@@ -73,9 +73,14 @@ class Translator:
     @staticmethod
     def _load_source(source: str | bytes | dict[str, Any]) -> str | bytes | dict[str, Any]:
         if isinstance(source, str):
-            candidate = Path(source)
-            if candidate.is_file():
-                return candidate.read_bytes()
+            try:
+                candidate = Path(source)
+                if candidate.is_file():
+                    return candidate.read_bytes()
+            except OSError:
+                # A long textual payload may not be a valid filesystem path.
+                # Treat it as source content rather than failing during path probing.
+                pass
         return source
 
     def translate(
