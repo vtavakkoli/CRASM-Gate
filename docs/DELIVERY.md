@@ -28,7 +28,7 @@ translator = Translator(TranslatorConfig(seed=42))
 result = translator.translate(
     "opcua",
     "aas",
-    "data/example.xml",
+    "datasets/v1/opcua/synthetic/opcua_000.xml",
     mode="agentic_interpreter",
     target_candidates=[
         "aas://asset-a/submodel/default/element/temperature",
@@ -43,7 +43,7 @@ The public facade normalizes common names such as `OPC UA`, `IEC 61499`, `IEEE 1
 ## 3. Command-line interface
 
 ```bash
-isynkgr-translate opcua aas data/example.xml \
+isynkgr-translate opcua aas datasets/v1/opcua/synthetic/opcua_000.xml \
   --mode agentic_interpreter \
   --candidate-file candidates.jsonl \
   --output result.json
