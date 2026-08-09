@@ -18,7 +18,7 @@ lint:
 	ruff check isynkgr benchmark tests
 
 lint-delivery:
-	ruff check isynkgr/translator.py isynkgr/cli.py tests/unit
+	ruff check isynkgr/translator.py isynkgr/cli.py isynkgr/__main__.py tests/unit
 
 unit-test:
 	PYTHONPATH=. pytest -q tests/unit
