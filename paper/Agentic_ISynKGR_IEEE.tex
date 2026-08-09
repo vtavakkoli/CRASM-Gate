@@ -1,0 +1,254 @@
+\documentclass[conference]{IEEEtran}
+
+\usepackage[T1]{fontenc}
+\usepackage[utf8]{inputenc}
+\usepackage{amsmath,amssymb,amsfonts}
+\usepackage{graphicx}
+\usepackage{booktabs}
+\usepackage{array}
+\usepackage{multirow}
+\usepackage{url}
+\usepackage{cite}
+\usepackage{xspace}
+
+\newcommand{\method}[1]{\texttt{#1}}
+\newcommand{\agentic}{Agentic-ISynKGR\xspace}
+
+\begin{document}
+
+\title{Agentic-ISynKGR: Constraint-Aware Agentic Semantic Integration Across Industrial Standards}
+
+\author{
+\IEEEauthorblockN{Kabeh Mohsenzadegan\IEEEauthorrefmark{1}, Vahid Tavakkoli\IEEEauthorrefmark{1}, Kyandoghere Kyamakya\IEEEauthorrefmark{1}\IEEEauthorrefmark{2}}
+\IEEEauthorblockA{\IEEEauthorrefmark{1}Institute for Smart System Technologies, University of Klagenfurt, Klagenfurt, Austria\\
+\{kabeh.mohsenzadegan, vahid.tavakkoli, kyandoghere.kyamakya\}@aau.at}
+\IEEEauthorblockA{\IEEEauthorrefmark{2}Facult\'{e} Polytechnique, Universit\'{e} de Kinshasa, Kinshasa, DR Congo}
+}
+
+\maketitle
+
+\begin{abstract}
+Industrial standards encode engineering meaning through different terminology, hierarchy, roles, and structural constraints, making cross-standard mapping more difficult than lexical matching. This paper presents \agentic, a constraint-aware framework for candidate-constrained semantic mapping across OPC UA, Asset Administration Shell (AAS), IEEE 1451, IEC 61499, and an ISO 15926-style class/relation projection. The revised architecture explicitly separates deterministic processing---normalization, candidate-set construction, retrieval, semantic/context scoring, rule checks, path validation, confidence gating, and final selection---from an optional LLM stage invoked only for uncertainty or component disagreement. Across six directed mapping pairs and ten configurations, the benchmark contains 14,400 sample-level evaluations. The full framework reaches an aggregate F1 of 0.994 with a structural-validity pass rate of 1.000. Importantly, a deterministic agentic-interpreter configuration without LLM calls reaches 0.993 F1 at 0.082 s/sample, compared with 19.579 s/sample for the full framework. These results show that the main gain is not attributable to unconstrained generation; it comes from explicit semantic-role interpretation, context disambiguation, and deterministic structural control. We also clarify candidate provenance, AAS/OPC UA structural scope, and the limited ISO 15926 coverage to make the benchmark claims auditable and reproducible.
+\end{abstract}
+
+\begin{IEEEkeywords}
+semantic interoperability, agentic AI, industrial knowledge graphs, semantic computing, ontology matching, OPC UA, Asset Administration Shell, IEC 61499, IEEE 1451, ISO 15926
+\end{IEEEkeywords}
+
+\section{Introduction}
+Cross-standard interoperability remains a bottleneck in industrial digitalization. Manufacturing and cyber-physical systems increasingly combine OPC UA, AAS, IEEE 1451, IEC 61499, and process-plant semantic models. These standards differ not only in labels but also in hierarchy, node roles, signal direction, asset composition, event semantics, process context, and validity constraints. A temperature-related source field, for example, can represent an OPC UA variable, an AAS property, an IEEE 1451 transducer channel, an IEC 61499 event/data interface, or a process-property relation depending on engineering context.
+
+Existing ontology matching, knowledge-graph, retrieval, and LLM approaches provide useful pieces of this problem \cite{maedche2001,jimenezruiz2011,faria2013,tiddi2022,ji2021,giglou2023,pan2024unifying}. However, a plausible language-level match is insufficient when the selected target path violates the destination model. Conversely, deterministic or retrieval-only approaches can enforce structure but often fail when multiple candidates share labels, units, or datatypes and differ mainly in contextual role.
+
+\agentic extends the earlier ISynKGR benchmark \cite{mohsenzadegan2026isynkgr} with a controlled interpretation and validation loop. The revised formulation addresses three issues that are critical for scientific interpretation. First, it distinguishes deterministic stages from predictive language-model behavior. Second, it states explicitly where target candidates come from and treats the reported benchmark as \emph{candidate-constrained mapping}, not unrestricted schema discovery. Third, it separates semantic/path validity from full executable schema transformation, particularly for AAS and OPC UA.
+
+The principal contributions are:
+\begin{itemize}
+    \item an auditable architecture in which LLM inference is an optional uncertainty resolver rather than the owner of the mapping loop;
+    \item a deterministic agentic interpreter for destination/origin context, signal family, datatype/unit compatibility, ambiguity handling, and validation feedback;
+    \item a ten-configuration benchmark over six directed standard pairs and 14,400 sample-level evaluations, including a no-LLM agentic-interpreter configuration;
+    \item explicit candidate provenance, structural-validity semantics, and standards-coverage limitations; and
+    \item a reproducible artifact that logs component execution, ranked evidence, decisions, validation outcomes, and latency.
+\end{itemize}
+
+\section{Background and Related Work}
+Industrial interoperability has been studied through model-driven engineering, ontology alignment, semantic web technologies, and knowledge graphs \cite{barbu2024,petrasch2022,zeid2019}. OPC UA provides a rich information-modeling foundation, while AAS models assets and submodels in Industry 4.0 environments \cite{perzylo2019,ochoa2023}. IEEE 1451 focuses on transducer interfaces \cite{darocha2020}, and IEC 61499 represents distributed control logic and event-driven function blocks \cite{prenzel2019}. Prior work has also explored coupling AAS with ISO 15926 concepts for process-plant information exchange \cite{kim2022}.
+
+Classical ontology matching systems such as LogMap and AgreementMakerLight provide scalable logical and similarity-based alignment \cite{jimenezruiz2011,faria2013}. Knowledge graphs provide relational context and explainability \cite{tiddi2022,ji2021}. Recent work investigates LLMs for ontology learning and knowledge-graph interaction \cite{giglou2023,pan2024unifying}. ReAct-style agentic methods further separate reasoning, action, observation, and revision \cite{yao2023react}. \agentic adopts this control-loop perspective but constrains outputs to an explicit candidate vocabulary and validates them against deterministic rules.
+
+\section{Problem Definition and Scope}
+\subsection{Candidate-Constrained Mapping}
+Let $S$ be a source standard and $T$ a target standard. A benchmark sample contains a source element $x\in S$, contextual evidence $E$, a candidate set $C_T=\{c_1,\ldots,c_n\}$, and a hidden reference target $g\in C_T$. The system chooses
+\begin{equation}
+\hat{c}=\arg\max_{c_i\in C_T} f(x,c_i,E,R_T,V_T),
+\end{equation}
+where $R_T$ denotes target-standard rules and $V_T$ denotes deterministic structural checks. A prediction is successful only when it identifies the reference target and passes the implemented validator.
+
+This is deliberately a \emph{candidate-constrained} problem. The benchmark does not claim unrestricted target-schema discovery. Candidate sets are constructed by the benchmark harness from an opaque target universe and contain 5, 9, and 13 candidates for easy, medium, and hard samples. Medium and hard sets include same-signal/context-conflicting distractors. The correct candidate is shuffled and is not used as a positional hint. Retrieval ranks within this candidate universe.
+
+\subsection{Standard Coverage}
+The benchmark covers AAS, OPC UA, IEEE 1451, IEC 61499, and an ISO 15926-style adapter. The ISO adapter currently represents a lightweight JSON class/relation projection with \method{ClassOfIndividual}-like nodes and typed relations. It does \emph{not} ingest the normative ISO 15926-2 schema or the ISO 15926-4 reference-data library; therefore, the reported ISO results are interoperability-benchmark evidence, not ISO 15926 conformance results.
+
+For AAS and OPC UA, the benchmark evaluates structural admissibility at the mapping/path level. It checks role preservation, compatible datatype/unit evidence, and admissible target-path semantics. The current benchmark does not claim to synthesize a complete executable AAS-to-OPC-UA instance transformation including every object, reference, namespace, semantic identifier, and companion-specification rule.
+
+\section{Architecture}
+Figure~\ref{fig:architecture} shows the revised architecture. Inputs and standard-specific adapters feed a canonical task builder. An evidence layer constructs bounded candidate evidence. A deterministic semantic ranker and agentic interpreter score the candidates. The LLM is gated: it is called only when confidence is low, the top candidates are too close, or rules and retrieval disagree. Every selected output passes deterministic validation before finalization.
+
+\begin{figure*}[!t]
+    \centering
+    \includegraphics[width=0.95\textwidth]{figures/system_architecture.png}
+    \caption{System architecture of \agentic. Evidence construction, interpretation, optional LLM disambiguation, validation, and revision are separate responsibilities.}
+    \label{fig:architecture}
+\end{figure*}
+
+\subsection{Deterministic Versus Predictive Responsibilities}
+Table~\ref{tab:ownership} makes component ownership explicit. The LLM does not generate arbitrary paths and does not own target validation.
+
+\begin{table*}[!t]
+\centering
+\caption{Execution ownership in the revised framework.}
+\label{tab:ownership}
+\small
+\begin{tabular}{p{0.20\textwidth}p{0.12\textwidth}p{0.27\textwidth}p{0.32\textwidth}}
+\toprule
+Stage & Owner & Input & Output/control responsibility \\
+\midrule
+Normalization & Deterministic & source model, adapter & canonical path, labels, datatype, unit, context \\
+Candidate construction & Deterministic harness & target universe, difficulty & shuffled candidates with controlled distractors \\
+Retrieval & Deterministic & source + candidates & bounded evidence and scores \\
+Rule engine & Deterministic & source/target metadata & admissibility support \\
+Agentic interpreter & Deterministic & source description + context & destination/origin role interpretation \\
+LLM disambiguation & LLM, gated & bounded candidates/evidence & structured candidate choice only \\
+Validation & Deterministic & predicted mapping + constraints & accept/reject, violation reason, feedback \\
+Final selection & Deterministic & valid candidate states & mapping or no-match \\
+\bottomrule
+\end{tabular}
+\end{table*}
+
+The adaptive ranker combines lexical similarity, datatype and unit compatibility, parent/context similarity, signal-family compatibility, entity-instance alignment, retrieval support, and rule support. LLM invocation is triggered when the top score is below an uncertainty threshold, the top-two margin is too small, or rules and retrieval disagree:
+\begin{equation}
+\mathrm{invokeLLM}= [s_1<\tau]\lor[(s_1-s_2)\leq\delta]\lor D_{R,G},
+\end{equation}
+where $s_1$ and $s_2$ are the two highest deterministic candidate scores and $D_{R,G}$ denotes rule/retrieval disagreement. The current defaults are $\tau=0.82$ and $\delta=0.08$.
+
+\subsection{Agentic Interpretation and Revision}
+The deterministic \method{agentic\_interpreter} is designed for cases in which the source description distinguishes an origin context from a required destination context. It extracts role-specific context tokens, penalizes origin-only matches, checks signal family, datatype, units, and measurement semantics, and refuses to guess when the margin is insufficient. This module is deliberately distinct from the LLM.
+
+\begin{figure*}[!t]
+    \centering
+    \includegraphics[width=0.92\textwidth]{figures/agentic_loop.png}
+    \caption{Operational decision loop. Failed validation or insufficient evidence triggers revision instead of unconditional acceptance. In the deterministic agentic-interpreter configuration, interpretation is performed without an LLM.}
+    \label{fig:loop}
+\end{figure*}
+
+\subsection{Evidence Provenance}
+In the canonical full workflow, each pair dataset writes an explicit \method{target\_candidates.jsonl} universe and the Translator receives the source artifact plus the per-sample candidate list. Ground-truth targets are retained by the harness for post-inference metrics and diagnostics. \method{ALLOW\_TARGET\_HINTS} is disabled by default, so reference targets are not appended to the candidate list during the reported runs. The benchmark also records candidate order and component traces so this separation can be audited.
+
+The generator constructs opaque target identifiers and stable alphabetic context tokens rather than exposing source-row indices. Candidate order is deterministically shuffled, and if a gold candidate would appear first it is moved away from the first position. These controls reduce trivial position and identifier leakage, while not eliminating the broader external-validity limitations of synthetic data.
+
+\section{Benchmark Design}
+The benchmark evaluates six directed pairs: AAS$\rightarrow$OPC UA, IEC 61499$\rightarrow$IEEE 1451, IEEE 1451$\rightarrow$IEC 61499, ISO15926-style$\rightarrow$AAS, OPC UA$\rightarrow$AAS, and OPC UA$\rightarrow$IEEE 1451. Each pair contains 240 samples: 80 easy, 80 medium, and 80 hard. Ten configurations are evaluated, yielding $6\times240\times10=14{,}400$ sample-level evaluations.
+
+The configurations are \method{full\_framework}, \method{agentic\_interpreter}, \method{llm\_only}, \method{rag\_only}, \method{embedding\_similarity}, \method{semantic\_graph\_calibrated}, \method{rule\_based\_only}, and three ablations removing rules, retrieval, or the interpretation stack. Easy samples contain distinct lexical/structural cues. Medium samples contain same-signal candidates that require destination-context interpretation. Hard samples additionally introduce an origin-context decoy.
+
+The evaluator reports precision, recall, F1, validity pass rate, retrieval recall at 1 and 5, and latency. ``Validity'' means compliance with the implemented mapping contract and target-path checks; it is not a claim of complete engineering or standards conformance.
+
+\section{Results}
+\subsection{Aggregate Performance}
+Table~\ref{tab:aggregate} summarizes the ten configurations. The full framework obtains $0.994\pm0.015$ F1 and 1.000 validity. The most important diagnostic is the deterministic \method{agentic\_interpreter}: it reaches $0.993\pm0.017$ F1 with mean latency of 0.082 s/sample. Thus, the full framework improves absolute F1 by only about 0.0007 while requiring roughly 238$\times$ the mean latency. The LLM-only system reaches 0.526 F1.
+
+\begin{table*}[!t]
+\centering
+\caption{Aggregate results across six mapping pairs. Each configuration contains 1,440 samples; SD is across pair-level F1 values.}
+\label{tab:aggregate}
+\small
+\begin{tabular}{lcccc}
+\toprule
+Configuration & F1 $\pm$ SD & Validity & Mean latency (s) & Interpretation mode \\
+\midrule
+\method{full\_framework} & $0.994\pm0.015$ & 1.000 & 19.579 & deterministic + gated LLM \\
+\method{agentic\_interpreter} & $0.993\pm0.017$ & 1.000 & 0.082 & deterministic \\
+\method{llm\_only} & $0.526\pm0.112$ & 1.000 & 30.740 & LLM only \\
+\method{ablation\_no\_rules} & $0.493\pm0.100$ & 1.000 & 18.749 & rules removed \\
+\method{ablation\_no\_retrieval} & $0.459\pm0.166$ & 0.999 & 6.290 & retrieval removed \\
+\method{semantic\_graph\_calibrated} & $0.333\pm0.000$ & 1.000 & 0.089 & deterministic \\
+\method{rag\_only} & $0.326\pm0.017$ & 1.000 & 0.080 & deterministic retrieval \\
+\method{embedding\_similarity} & $0.326\pm0.017$ & 1.000 & 0.068 & deterministic similarity \\
+\method{ablation\_no\_llm} & $0.326\pm0.017$ & 1.000 & 0.082 & interpretation stack disabled \\
+\method{rule\_based\_only} & $0.313\pm0.051$ & 1.000 & 0.040 & deterministic rules \\
+\bottomrule
+\end{tabular}
+\end{table*}
+
+The name \method{ablation\_no\_llm} requires care: in the released benchmark it disables not only the LLM call but also the agentic interpreter and feedback repair. It therefore measures removal of the interpretation stack, whereas \method{agentic\_interpreter} is the appropriate configuration for the pure no-generative-LLM comparison.
+
+\begin{figure*}[!t]
+    \centering
+    \includegraphics[width=0.80\textwidth]{figures/scenario_f1_ieee.png}
+    \caption{Aggregate F1 by configuration. Full-framework and deterministic agentic-interpreter performance are nearly identical.}
+    \label{fig:f1}
+\end{figure*}
+
+\subsection{Pair-Level Behavior}
+Table~\ref{tab:pairs} compares the full framework, deterministic agentic interpreter, and LLM-only baseline. AAS$\rightarrow$OPC UA is the only non-perfect pair for the two strongest configurations, consistent with its stricter parent/object-variable semantics.
+
+\begin{table*}[!t]
+\centering
+\caption{Pair-level F1 and latency for three informative configurations.}
+\label{tab:pairs}
+\scriptsize
+\begin{tabular}{llrr}
+\toprule
+Mapping pair & Configuration & F1 & Latency/sample (s) \\
+\midrule
+\multirow{3}{*}{AAS$\rightarrow$OPC UA} & full framework & 0.963 & 39.817 \\
+ & agentic interpreter & 0.958 & 0.115 \\
+ & LLM only & 0.333 & 41.324 \\
+\midrule
+\multirow{3}{*}{IEC 61499$\rightarrow$IEEE 1451} & full framework & 1.000 & 45.459 \\
+ & agentic interpreter & 1.000 & 0.129 \\
+ & LLM only & 0.646 & 43.476 \\
+\midrule
+\multirow{3}{*}{IEEE 1451$\rightarrow$IEC 61499} & full framework & 1.000 & 32.025 \\
+ & agentic interpreter & 1.000 & 0.083 \\
+ & LLM only & 0.558 & 33.780 \\
+\midrule
+\multirow{3}{*}{ISO15926-style$\rightarrow$AAS} & full framework & 1.000 & 0.064 \\
+ & agentic interpreter & 1.000 & 0.062 \\
+ & LLM only & 0.617 & 21.691 \\
+\midrule
+\multirow{3}{*}{OPC UA$\rightarrow$AAS} & full framework & 1.000 & 0.056 \\
+ & agentic interpreter & 1.000 & 0.052 \\
+ & LLM only & 0.483 & 23.257 \\
+\midrule
+\multirow{3}{*}{OPC UA$\rightarrow$IEEE 1451} & full framework & 1.000 & 0.051 \\
+ & agentic interpreter & 1.000 & 0.052 \\
+ & LLM only & 0.521 & 20.913 \\
+\bottomrule
+\end{tabular}
+\end{table*}
+
+\subsection{Difficulty and Quality--Latency Trade-off}
+The full framework and deterministic agentic interpreter both score 1.000 on medium and hard samples, whereas retrieval-only and rule-only baselines collapse to zero. The LLM-only baseline reaches 0.163 on medium and 0.417 on hard samples in the current benchmark artifact.
+
+\begin{figure*}[!t]
+    \centering
+    \includegraphics[width=0.78\textwidth]{figures/difficulty_ieee.png}
+    \caption{Mean accuracy by difficulty for representative configurations. Medium and hard cases require contextual interpretation rather than lexical or retrieval similarity alone.}
+    \label{fig:difficulty}
+\end{figure*}
+
+\begin{figure}[!t]
+    \centering
+    \includegraphics[width=\columnwidth]{figures/quality_latency_ieee.png}
+    \caption{Aggregate quality--latency trade-off. The deterministic agentic interpreter lies near the full framework in F1 while operating on the sub-second path.}
+    \label{fig:latency}
+\end{figure}
+
+\section{Discussion}
+\subsection{What the LLM Does---and Does Not Do}
+The revised analysis changes the interpretation of the original result. It would be inaccurate to say that high performance requires an LLM. The deterministic agentic interpreter reaches essentially the same aggregate F1 as the full framework. The evidence instead supports a narrower conclusion: difficult cross-standard cases require an \emph{interpretation mechanism} capable of resolving semantic role and destination context, together with deterministic structural controls. An LLM can provide an additional uncertainty-resolution path, but it is neither necessary on every sample nor sufficient in isolation.
+
+This separation also improves deployability. Deterministic paths are easier to reproduce, test, cache, and audit. The full framework retains the LLM for cases where scoring is uncertain or components disagree, while the deterministic configuration provides a low-latency operating point when traceability and reproducibility dominate.
+
+\subsection{AAS/OPC UA Structural-Transformation Scope}
+AAS and OPC UA are generic information-modeling frameworks, so many practical integrations require more than terminology mapping. The benchmark currently checks structural role preservation and path admissibility rather than full executable model transformation. Future work should add instantiated transformation tests that create target objects/references and validate them against concrete NodeSets and AAS submodel templates.
+
+\subsection{Threats to Validity}
+The benchmark is controlled and synthetic/semi-synthetic. Its opaque identifiers and hard negatives reduce trivial leakage, but they do not reproduce all vendor naming, incomplete metadata, multilingual descriptions, companion specifications, legacy conventions, or inconsistent documentation. Candidate-constrained selection also makes the task easier than discovering a target from an unrestricted repository. The ISO 15926-style adapter is a lightweight projection rather than a normative Part 2/Part 4 implementation. Finally, a 1.000 validity pass rate means that outputs satisfy the implemented validators, not that every mapping is universally correct for every engineering deployment.
+
+The current aggregate artifact contains one benchmark run per pair/configuration; the reported standard deviation is therefore variation across pair-level scores, not repeated-seed uncertainty. Future evaluation should include multiple independent seeds and expert-annotated real repositories to quantify statistical stability and external validity.
+
+\section{Reproducibility}
+The repository contains the benchmark generator, standard adapters, candidate ranker, deterministic agentic interpreter, LLM interface, rules, validators, scenario orchestration, tests, report generation, and a script that regenerates all paper figures. The canonical benchmark can be regenerated with \method{python -m benchmark.orchestrate}; exact environment variables and commands are documented in the repository.
+
+\section{Conclusion}
+This paper presented a revised and more explicit formulation of \agentic. Across 14,400 candidate-constrained evaluations, the full framework reaches 0.994 F1 and 1.000 implemented structural validity. More importantly, a deterministic agentic interpreter reaches 0.993 F1 at roughly 238$\times$ lower mean latency, showing that the benchmark's strongest gains arise from semantic-role/context interpretation and deterministic validation rather than unconstrained language generation. Future work will extend the method from candidate-constrained path mapping to unrestricted candidate discovery and executable cross-model transformations on real industrial repositories.
+
+\section*{Acknowledgment}
+This work was partially supported by the EU-funded Arrowhead fPVN project, supported by the KDT Joint Undertaking under Grant Agreement No. 101111977.
+
+\bibliographystyle{IEEEtran}
+\bibliography{references}
+
+\end{document}
