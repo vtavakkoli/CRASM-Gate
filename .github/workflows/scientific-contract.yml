@@ -1,0 +1,36 @@
+name: Scientific contract
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+jobs:
+  contract-and-paper-assets:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+
+      - name: Install project
+        run: |
+          python -m pip install --upgrade pip
+          pip install -e ".[dev]"
+
+      - name: Run reviewer-facing scientific-contract tests
+        run: PYTHONPATH=. pytest -q tests/test_scientific_contract.py
+
+      - name: Regenerate IEEE paper figures
+        run: |
+          cd paper
+          python generate_figures.py
+          test -s figures/system_architecture.png
+          test -s figures/agentic_loop.png
+          test -s figures/scenario_f1_ieee.png
+          test -s figures/difficulty_ieee.png
+          test -s figures/quality_latency_ieee.png
