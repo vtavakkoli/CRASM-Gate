@@ -21,6 +21,7 @@ The repository is organized around two explicit surfaces:
 - Traceable outputs including evidence, ranked candidates, decision logs, validation results, and provenance.
 - Dependency-injectable `Translator` facade for unit testing and service integration.
 - Delivery CLI with plain-text or JSONL candidate files.
+- Minimal non-root runtime container separate from the research Docker workflows.
 - Separate delivery and research CI gates.
 
 ## Architecture
@@ -97,7 +98,7 @@ translator = Translator(TranslatorConfig(seed=42))
 result = translator.translate(
     "OPC UA",
     "AAS",
-    "data/example.xml",
+    "datasets/v1/opcua/synthetic/opcua_000.xml",
     mode="agentic_interpreter",
     target_candidates=[
         "aas://asset-a/submodel/default/element/temperature",
@@ -113,7 +114,7 @@ print(result.model_dump_json(indent=2))
 ### CLI
 
 ```bash
-isynkgr-translate opcua aas data/example.xml \
+isynkgr-translate opcua aas datasets/v1/opcua/synthetic/opcua_000.xml \
   --mode agentic_interpreter \
   --candidate-file candidates.jsonl \
   --output result.json
@@ -123,7 +124,19 @@ Candidate files support either one target path per line or JSONL objects contain
 
 ```bash
 isynkgr-translate --help
+python -m isynkgr --help
 ```
+
+### Runtime container
+
+The delivery image is intentionally separate from the benchmark-oriented Docker Compose setup.
+
+```bash
+docker build -f docker/runtime/Dockerfile -t agentic-isynkgr .
+docker run --rm agentic-isynkgr --help
+```
+
+Mount source/candidate files read-only when using the CLI in a container.
 
 ## Execution modes
 
@@ -140,7 +153,7 @@ embedding_only
 
 The deterministic `agentic_interpreter`, rule, retrieval, graph, embedding, and semantic-graph modes can run without generative LLM inference. LLM-enabled modes require a reachable Ollama endpoint and configured model.
 
-The research benchmark additionally defines the canonical configurations and ablations used in published experiments:
+The research benchmark additionally defines the canonical configurations and ablations used in scientific experiments:
 
 ```text
 full_framework
@@ -207,7 +220,7 @@ PYTHONPATH=. python -m benchmark.run \
 PYTHONPATH=. python -m benchmark.orchestrate
 ```
 
-Docker workflows are preserved:
+The existing research Docker workflows are preserved:
 
 ```bash
 make docker-sample-validate
@@ -236,7 +249,7 @@ Complete existing test suite:
 make test
 ```
 
-The delivery CI deliberately leaves historical research/experiment code unchanged while enforcing the public API, CLI, package build, and new unit-test surface.
+The delivery CI deliberately leaves historical research/experiment code unchanged while enforcing the public API, CLI, package build, runtime container, and new unit-test surface.
 
 ## Repository structure
 
@@ -245,6 +258,7 @@ benchmark/      scientific benchmark generation, orchestration, metrics and repo
 benchmarks/     benchmark configuration files
 data/           demo source models
 datasets/       generated benchmark data and manifests
+docker/runtime/ minimal delivery container; existing docker/sut remains research-focused
 docs/           delivery guidance and scientific scope
 examples/       translation examples
 isynkgr/        runtime adapters, canonical model, retrieval, rules, ranker and public translator
@@ -258,6 +272,7 @@ isynkgr/translator.py
 isynkgr/cli.py
 isynkgr/pipeline/adaptive_candidate_ranker.py
 isynkgr/adapters/
+docker/runtime/Dockerfile
 ```
 
 Important research files:
