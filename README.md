@@ -2,26 +2,26 @@
 
 **Constraint-aware agentic semantic integration across industrial standards**
 
-Agentic-ISynKGR is a research framework and reproducible benchmark for **candidate-constrained cross-standard industrial mapping** across OPC UA, Asset Administration Shell (AAS), IEEE 1451, IEC 61499, and an ISO 15926-style class/relation projection.
+Agentic-ISynKGR is a Python framework and reproducible research benchmark for **candidate-constrained cross-standard industrial semantic mapping**. It combines canonical parsing, bounded evidence retrieval, deterministic semantic/context interpretation, standard-specific rules, validation, feedback repair, and optional LLM disambiguation.
 
-The central design goal is to separate semantic interpretation from structural control. The framework combines bounded retrieval, semantic/context scoring, standard-specific rules, deterministic validation, feedback repair, and an optional LLM disambiguation path. The LLM is **not** allowed to invent arbitrary target paths and is not required for every mapping decision.
+The repository is organized around two explicit surfaces:
 
-> **Scientific scope:** the current benchmark evaluates selection and validation within an explicit target-candidate set. It does not claim unrestricted target-schema discovery, full AAS↔OPC UA executable transformation, or normative ISO 15926-2 / ISO 15926-4 conformance. See [`docs/SCIENTIFIC_SCOPE.md`](docs/SCIENTIFIC_SCOPE.md).
+- **Delivery/runtime:** a small public Python API and `isynkgr-translate` CLI for embedding the framework in applications and services.
+- **Scientific research:** the existing benchmark, datasets, ablations, experiment orchestration, metrics, and scientific-contract tests are preserved for reproducible evaluation.
 
-## Why this revision matters
+> The current benchmark evaluates selection and validation within an explicit target-candidate set. It does not claim unrestricted target-schema discovery, full executable AAS↔OPC UA transformation, or normative ISO 15926 conformance. See [`docs/SCIENTIFIC_SCOPE.md`](docs/SCIENTIFIC_SCOPE.md).
 
-The repository was revised after external review to make the scientific claims more auditable:
+## Highlights
 
-- deterministic stages and predictive LLM behavior are documented separately;
-- candidate-set provenance is explicit;
-- the feedback/revision loop is described and traced;
-- a **deterministic `agentic_interpreter`** configuration isolates the value of semantic-role/context interpretation from generative LLM calls;
-- AAS/OPC UA results are framed as path/role structural admissibility, not complete model transformation;
-- ISO 15926 coverage is explicitly limited to the repository's lightweight class/relation adapter;
-- benchmark limitations and leakage controls are documented;
-- an IEEE-formatted paper is included under [`paper/`](paper/).
-
-A review-to-change matrix is available in [`docs/REVIEW_RESPONSE.md`](docs/REVIEW_RESPONSE.md).
+- Canonical adapters for **OPC UA, AAS, IEC 61499, IEEE 1451, and an ISO 15926-style class/relation projection**.
+- Deterministic semantic/context interpreter for destination/origin and role disambiguation.
+- Bounded retrieval and rule-based structural support.
+- Optional Ollama-backed LLM path, gated by uncertainty/disagreement rather than invoked for every mapping.
+- Deterministic validation for path, candidate, datatype, unit, ambiguity, and mapping-contract checks.
+- Traceable outputs including evidence, ranked candidates, decision logs, validation results, and provenance.
+- Dependency-injectable `Translator` facade for unit testing and service integration.
+- Delivery CLI with plain-text or JSONL candidate files.
+- Separate delivery and research CI gates.
 
 ## Architecture
 
@@ -36,8 +36,7 @@ source artifact + target candidate universe
               │
       ┌───────┴────────┐
       ▼                ▼
- deterministic      rule engine
- semantic/context      │
+ semantic/context    rule engine
  interpreter            │
       └───────┬────────┘
               ▼
@@ -60,98 +59,88 @@ source artifact + target candidate universe
           mapping or no_match
 ```
 
-The implementation records component execution, ranked candidates, evidence, decision traces, validation results, and latency so the decision path can be inspected after each run.
+## Supported standard identifiers
 
-## Deterministic vs predictive responsibilities
+| Human name | Canonical identifier |
+|---|---|
+| OPC UA | `opcua` |
+| Asset Administration Shell | `aas` |
+| IEC 61499 | `iec61499` |
+| IEEE 1451 | `ieee1451` |
+| ISO 15926-style projection | `iso15926` |
 
-| Stage | Responsibility | Deterministic? |
-|---|---|---:|
-| Parsing / normalization | canonical paths, labels, types, units, context | Yes |
-| Candidate-set construction | controlled candidate universe and distractors | Yes |
-| Retrieval | bounded target evidence | Yes |
-| Rule engine | standard-specific admissibility signals | Yes |
-| Agentic interpreter | destination/origin context, role and compatibility reasoning | Yes |
-| LLM disambiguation | optional structured choice among provided candidates | No, gated |
-| Validation | candidate existence, path contract, datatype/unit and ambiguity checks | Yes |
-| Final selection | highest valid candidate or `no_match` | Yes |
+The public facade also accepts common aliases such as `OPC UA`, `IEC 61499`, `IEEE-1451`, and `ISO 15926`.
 
-The default adaptive path calls the LLM only when the deterministic scores are uncertain or rules and retrieval disagree. The `agentic_interpreter` scenario performs interpretation and feedback repair **without LLM calls**.
+## Quick start
 
-## Benchmark
-
-The canonical benchmark covers:
-
-- **6 directed mapping pairs**
-- **240 samples per pair/configuration**
-- **80 easy + 80 medium + 80 hard cases per pair**
-- **10 configurations**
-- **14,400 sample-level evaluations**
-
-Candidate sets are intentionally difficulty-dependent: 5 candidates for easy, 9 for medium, and 13 for hard cases. Medium/hard cases include same-signal distractors; hard cases additionally include an origin-context decoy. Candidate order is deterministically shuffled and the gold target is not used as a positional hint.
-
-### Current aggregate results
-
-| Configuration | F1 mean ± SD | Validity | Mean latency / sample (s) |
-|---|---:|---:|---:|
-| `full_framework` | **0.994 ± 0.015** | **1.000** | 19.579 |
-| `agentic_interpreter` | **0.993 ± 0.017** | **1.000** | **0.082** |
-| `llm_only` | 0.526 ± 0.112 | 1.000 | 30.740 |
-| `ablation_no_rules` | 0.493 ± 0.100 | 1.000 | 18.749 |
-| `ablation_no_retrieval` | 0.459 ± 0.166 | 0.999 | 6.290 |
-| `semantic_graph_calibrated` | 0.333 ± 0.000 | 1.000 | 0.089 |
-| `rag_only` | 0.326 ± 0.017 | 1.000 | 0.080 |
-| `embedding_similarity` | 0.326 ± 0.017 | 1.000 | 0.068 |
-| `ablation_no_llm` | 0.326 ± 0.017 | 1.000 | 0.082 |
-| `rule_based_only` | 0.313 ± 0.051 | 1.000 | 0.040 |
-
-The key control is `agentic_interpreter`: it reaches nearly the same F1 as `full_framework` while avoiding generative LLM calls. This changes the scientific interpretation of the result: **high performance comes primarily from explicit semantic/context interpretation plus deterministic structural control, not from unconstrained prompting**.
-
-`ablation_no_llm` should not be interpreted as the pure no-generative-LLM control: it disables the LLM-related behavior **and** the agentic interpreter/feedback repair. Use `agentic_interpreter` for that comparison.
-
-## Supported directed pairs
-
-```text
-AAS       → OPC UA
-IEC 61499 → IEEE 1451
-IEEE 1451 → IEC 61499
-ISO15926-style → AAS
-OPC UA    → AAS
-OPC UA    → IEEE 1451
-```
-
-## Reproducibility
-
-### Install
+### Runtime installation
 
 ```bash
 python -m venv .venv
 source .venv/bin/activate       # Windows: .venv\Scripts\activate
+python -m pip install --upgrade pip
+pip install -e .
+```
+
+For development and scientific benchmarking:
+
+```bash
 pip install -e ".[dev]"
 ```
 
-### Run the deterministic agentic interpreter
+### Python API
 
-```bash
-PYTHONPATH=. python -m benchmark.run \
-  --scenario agentic_interpreter \
-  --out results/agentic_interpreter
+```python
+from isynkgr import Translator, TranslatorConfig
+
+translator = Translator(TranslatorConfig(seed=42))
+result = translator.translate(
+    "OPC UA",
+    "AAS",
+    "data/example.xml",
+    mode="agentic_interpreter",
+    target_candidates=[
+        "aas://asset-a/submodel/default/element/temperature",
+        "aas://asset-a/submodel/default/element/pressure",
+    ],
+)
+
+print(result.model_dump_json(indent=2))
 ```
 
-### Run the full canonical workflow
+`Translator` accepts a file path, bytes, textual source payload, or parsed dictionary. The facade normalizes standard names and can be constructed with an injected pipeline for application-level testing.
+
+### CLI
 
 ```bash
-PYTHONPATH=. python -m benchmark.orchestrate
+isynkgr-translate opcua aas data/example.xml \
+  --mode agentic_interpreter \
+  --candidate-file candidates.jsonl \
+  --output result.json
 ```
 
-### Docker
+Candidate files support either one target path per line or JSONL objects containing `target_path` or `path`.
 
 ```bash
-docker compose up --build full-run
+isynkgr-translate --help
 ```
 
-LLM-enabled configurations require a reachable Ollama endpoint. Deterministic scenarios such as `agentic_interpreter`, `semantic_graph_calibrated`, retrieval, embedding, and rule baselines can run without external LLM inference.
+## Execution modes
 
-## Canonical configurations
+```text
+adaptive_candidate_ranker
+agentic_interpreter
+semantic_graph_calibrated
+llm_only
+rag_only
+rule_only
+graph_only
+embedding_only
+```
+
+The deterministic `agentic_interpreter`, rule, retrieval, graph, embedding, and semantic-graph modes can run without generative LLM inference. LLM-enabled modes require a reachable Ollama endpoint and configured model.
+
+The research benchmark additionally defines the canonical configurations and ablations used in published experiments:
 
 ```text
 full_framework
@@ -166,46 +155,127 @@ ablation_no_retrieval
 ablation_no_llm
 ```
 
+## Result contract
+
+A translation returns a `TranslationResult` containing:
+
+- target artifact or serialized target representation;
+- selected mappings;
+- retrieved evidence;
+- provenance and execution metadata;
+- validation report;
+- repair-iteration count.
+
+Mappings use canonical protocol-qualified paths and may explicitly return `no_match` when evidence or structural admissibility is insufficient.
+
+## Research benchmark
+
+The existing scientific benchmark is intentionally preserved. The canonical workflow covers:
+
+- **6 directed mapping pairs**;
+- **240 samples per pair/configuration**;
+- **80 easy + 80 medium + 80 hard cases per pair**;
+- **10 configurations**;
+- **14,400 sample-level evaluations**.
+
+Candidate sets are difficulty-dependent: 5 candidates for easy, 9 for medium, and 13 for hard cases. Medium/hard cases include same-signal distractors; hard cases additionally include an origin-context decoy. Candidate order is deterministically shuffled and the gold target is not used as a positional hint.
+
+### Current aggregate benchmark snapshot
+
+| Configuration | F1 mean ± SD | Validity | Mean latency / sample (s) |
+|---|---:|---:|---:|
+| `full_framework` | **0.994 ± 0.015** | **1.000** | 19.579 |
+| `agentic_interpreter` | **0.993 ± 0.017** | **1.000** | **0.082** |
+| `llm_only` | 0.526 ± 0.112 | 1.000 | 30.740 |
+| `ablation_no_rules` | 0.493 ± 0.100 | 1.000 | 18.749 |
+| `ablation_no_retrieval` | 0.459 ± 0.166 | 0.999 | 6.290 |
+| `semantic_graph_calibrated` | 0.333 ± 0.000 | 1.000 | 0.089 |
+| `rag_only` | 0.326 ± 0.017 | 1.000 | 0.080 |
+| `embedding_similarity` | 0.326 ± 0.017 | 1.000 | 0.068 |
+| `ablation_no_llm` | 0.326 ± 0.017 | 1.000 | 0.082 |
+| `rule_based_only` | 0.313 ± 0.051 | 1.000 | 0.040 |
+
+The deterministic `agentic_interpreter` is the key no-generative-LLM control. It reaches nearly the same F1 as the full framework while avoiding generative LLM calls.
+
+### Run research workflows
+
+```bash
+PYTHONPATH=. python -m benchmark.run \
+  --scenario agentic_interpreter \
+  --out results/agentic_interpreter
+
+PYTHONPATH=. python -m benchmark.orchestrate
+```
+
+Docker workflows are preserved:
+
+```bash
+make docker-sample-validate
+make docker-full-run
+```
+
+## Quality and tests
+
+Delivery-focused quality gate:
+
+```bash
+make lint-delivery
+make unit-test
+python -m build
+```
+
+Scientific-contract test:
+
+```bash
+make research-test
+```
+
+Complete existing test suite:
+
+```bash
+make test
+```
+
+The delivery CI deliberately leaves historical research/experiment code unchanged while enforcing the public API, CLI, package build, and new unit-test surface.
+
 ## Repository structure
 
 ```text
-benchmark/      benchmark generation, orchestration, metrics, reporting
+benchmark/      scientific benchmark generation, orchestration, metrics and reporting
 benchmarks/     benchmark configuration files
 data/           demo source models
 datasets/       generated benchmark data and manifests
-docs/           scientific scope, architecture, reviewer-response notes
+docs/           delivery guidance and scientific scope
 examples/       translation examples
-isynkgr/        adapters, canonical model, retrieval, rules, ranker, translator
-tests/          unit, integration, scenario and scientific-contract tests
-paper/          revised IEEE manuscript, bibliography and figures
+isynkgr/        runtime adapters, canonical model, retrieval, rules, ranker and public translator
+tests/          existing research/integration tests plus delivery-focused unit tests
 ```
 
-Important implementation files:
+Important runtime files:
+
+```text
+isynkgr/translator.py
+isynkgr/cli.py
+isynkgr/pipeline/adaptive_candidate_ranker.py
+isynkgr/adapters/
+```
+
+Important research files:
 
 ```text
 benchmark/scenarios.py
 benchmark/full_workflow.py
 benchmark/run_sut.py
-isynkgr/pipeline/adaptive_candidate_ranker.py
-isynkgr/adapters/iso15926.py
+tests/test_scientific_contract.py
 ```
 
-## Tests
+## Delivery guidance
 
-```bash
-PYTHONPATH=. pytest
-```
+See [`docs/DELIVERY.md`](docs/DELIVERY.md) for the supported runtime surface, operational notes, quality gates, and release checklist.
 
-For the reviewer-facing scientific contract:
+## Limitations
 
-```bash
-PYTHONPATH=. pytest tests/test_scientific_contract.py
-```
-
-
-## Important limitations
-
-The benchmark uses controlled synthetic/semi-synthetic challenge cases. A validity score of 1.000 means the output satisfies the **implemented validators**; it does not prove universal engineering correctness or standards conformance. Real deployments should additionally test vendor-specific models, companion specifications, incomplete metadata, multilingual descriptions, legacy naming, and human expert agreement.
+The benchmark uses controlled synthetic/semi-synthetic challenge cases. A validity score of 1.000 means the output satisfies the **implemented validators**; it does not prove universal engineering correctness or complete standards conformance. Real deployments should additionally test vendor-specific models, companion specifications, incomplete metadata, multilingual descriptions, legacy naming, and human expert agreement.
 
 ## License
 
