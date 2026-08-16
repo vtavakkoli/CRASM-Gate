@@ -29,7 +29,8 @@ research-test:
 		tests/test_research_seeding.py \
 		tests/test_research_splits.py \
 		tests/test_real_world_parsers.py \
-		tests/test_external_matchers.py
+		tests/test_external_matchers.py \
+		tests/test_external_baseline_evaluation.py
 
 test:
 	PYTHONPATH=. pytest -q
