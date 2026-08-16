@@ -20,6 +20,11 @@ results/
 output/
 *.log
 
+# Downloaded research dependencies / caches
+.cache/isynkgr/
+external/
+*.jar
+
 # Environment
 .env
 .env.*

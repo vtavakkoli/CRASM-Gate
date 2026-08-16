@@ -22,5 +22,8 @@ jobs:
           python -m pip install --upgrade pip
           pip install -e ".[dev]"
 
-      - name: Run scientific-contract tests
-        run: PYTHONPATH=. pytest -q tests/test_scientific_contract.py
+      - name: Run scientific and research protocol tests
+        run: make research-test
+
+      - name: Smoke-test independent benchmark generations
+        run: make research-smoke
