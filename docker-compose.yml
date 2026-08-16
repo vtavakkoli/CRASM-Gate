@@ -144,8 +144,10 @@ services:
       - "host.docker.internal:host-gateway"
     command: ["python", "-u", "-m", "benchmark.evaluation_pipeline"]
     volumes:
-      - ./:/app
+      # Evaluation code + mutable benchmark fixtures are baked into the image.
+      # Do not overlay /app or /app/datasets with the host checkout: dataset
+      # validation intentionally regenerates stale fixtures and needs write access.
       - ./artifacts:/app/artifacts
       - ./results:/app/results
-      - ./datasets:/app/datasets:ro
+      - ./.cache/isynkgr:/app/.cache/isynkgr
       - ./external_tools:/external_tools:ro
