@@ -1,6 +1,7 @@
 .PHONY: install install-dev build lint lint-delivery unit-test research-test test check \
 	example-opcua-aas example-aas-opcua \
 	benchmark-small benchmark-full reproduce final-report \
+	research-smoke research-publication real-world \
 	docker-sample-validate docker-full-run docker-run-scenario docker-evaluate docker-report
 
 install:
@@ -12,8 +13,6 @@ install-dev:
 build:
 	python -m build
 
-# Full-repository lint is retained for maintainers. The delivery quality gate is
-# intentionally scoped because research/benchmark code is preserved as-is.
 lint:
 	ruff check isynkgr benchmark tests
 
@@ -24,7 +23,13 @@ unit-test:
 	PYTHONPATH=. pytest -q tests/unit
 
 research-test:
-	PYTHONPATH=. pytest -q tests/test_scientific_contract.py
+	PYTHONPATH=. pytest -q \
+		tests/test_scientific_contract.py \
+		tests/test_research_statistics.py \
+		tests/test_research_seeding.py \
+		tests/test_research_splits.py \
+		tests/test_real_world_parsers.py \
+		tests/test_external_matchers.py
 
 test:
 	PYTHONPATH=. pytest -q
@@ -48,6 +53,15 @@ reproduce:
 
 final-report:
 	PYTHONPATH=. python -m benchmark.final_report
+
+research-smoke:
+	PYTHONPATH=. python -m benchmark.research.multiseed --replicates 2 --profile fast --batch-id smoke
+
+research-publication:
+	PYTHONPATH=. python -m benchmark.research.multiseed --replicates 30 --publication --batch-id paper_30seed
+
+real-world:
+	PYTHONPATH=. python -m benchmark.real_world.run
 
 docker-sample-validate:
 	docker compose up --build sample-validate
