@@ -6,7 +6,7 @@
       "repository": "OPCFoundation/UA-Nodeset",
       "ref": "e88ab3e1fc2212304756634eb661b5127664b510",
       "path": "DI/Opc.Ua.Di.NodeSet2.xml",
-      "git_blob_sha1": "6d8fb2e54b6d27269ada4d45755c38f8aeb19467",
+      "git_blob_sha1": "6d8f993402ebe14da5a21f1b1d634e0e4cda67d4",
       "format": "opcua-nodeset-xml",
       "license_note": "Source remains governed by the upstream OPC Foundation repository license; this project caches it locally and does not vendor it."
     },
@@ -26,7 +26,7 @@
       "repository": "admin-shell-io/submodel-templates",
       "ref": "74339f272a7e700aa92369bdb5fa28e1d5968878",
       "path": "published/Carbon Footprint/1/0/IDTA 02023 _Template_CarbonFootprint.json",
-      "git_blob_sha1": "d91499c84e028aaa3500270d799a3af144e40a73",
+      "git_blob_sha1": "d9144d792edf74b9c25ab8033a7d446b9ba8139d",
       "format": "aas-json",
       "template_id": "IDTA-02023-1-0"
     }
