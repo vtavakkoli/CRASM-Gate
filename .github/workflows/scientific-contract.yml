@@ -24,3 +24,6 @@ jobs:
 
       - name: Run scientific and research protocol tests
         run: make research-test
+
+      - name: Smoke-test independent benchmark generations
+        run: make research-smoke
