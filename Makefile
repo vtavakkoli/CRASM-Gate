@@ -31,7 +31,8 @@ research-test:
 		tests/test_real_world_parsers.py \
 		tests/test_external_matchers.py \
 		tests/test_external_baseline_evaluation.py \
-		tests/test_evaluation_pipeline.py
+		tests/test_evaluation_pipeline.py \
+		tests/test_evaluation_container_contract.py
 
 test:
 	PYTHONPATH=. pytest -q
