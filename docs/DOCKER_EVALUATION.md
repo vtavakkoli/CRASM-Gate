@@ -24,6 +24,21 @@ make evaluation
 
 The default mode is `publication`. It runs 30 independent benchmark generations and enforces the publication protocol.
 
+## Evaluation filesystem isolation
+
+The evaluation image contains its own copy of the repository code and `datasets/`. The profile deliberately does **not** bind-mount the host checkout over `/app` and does not mount `datasets/` read-only. Dataset validation may detect an older fixture schema and regenerate synthetic/semi-real fixtures; it therefore requires a writable container-local dataset tree.
+
+Only persistent outputs are mounted back to the host:
+
+```text
+./artifacts        -> /app/artifacts
+./results          -> /app/results
+./.cache/isynkgr  -> /app/.cache/isynkgr
+./external_tools  -> /external_tools (read-only)
+```
+
+This prevents evaluation tests from mutating the checked-out host dataset while still preserving reports, metrics, official-source caches and optional matcher tools.
+
 ## What the profile executes
 
 The evaluation container performs the following stages in order and stops on failure of a required stage:
@@ -117,6 +132,18 @@ The official standards artifacts remain in:
 ```text
 artifacts/real_world/official_pinned/
 ```
+
+## Troubleshooting after updating the evaluation profile
+
+If a previous local checkout/image produced `Read-only file system` while regenerating `datasets/v1`, update the branch and rebuild without cache once:
+
+```bash
+git pull
+docker compose --profile evaluation build --no-cache evaluation
+docker compose --profile evaluation up
+```
+
+If the build reports a missing `iso15926` adapter, the local checkout is stale or incomplete. The evaluation image now validates the required `opcua`, `aas`, `iec61499`, `ieee1451`, and `iso15926` adapters during image construction, so this is detected before the long experiment begins.
 
 ## Scientific boundary
 
