@@ -1,0 +1,34 @@
+{
+  "sources": [
+    {
+      "id": "opcua-di-nodeset",
+      "standard": "OPCUA",
+      "repository": "OPCFoundation/UA-Nodeset",
+      "ref": "e88ab3e1fc2212304756634eb661b5127664b510",
+      "path": "DI/Opc.Ua.Di.NodeSet2.xml",
+      "git_blob_sha1": "6d8fb2e54b6d27269ada4d45755c38f8aeb19467",
+      "format": "opcua-nodeset-xml",
+      "license_note": "Source remains governed by the upstream OPC Foundation repository license; this project caches it locally and does not vendor it."
+    },
+    {
+      "id": "aas-contact-information-1-0",
+      "standard": "AAS",
+      "repository": "admin-shell-io/submodel-templates",
+      "ref": "74339f272a7e700aa92369bdb5fa28e1d5968878",
+      "path": "published/Contact Information/1/0/IDTA 02002-1-0_Template_ContactInformation.json",
+      "git_blob_sha1": "d832e72869923e66a4452e1e24cc1e5e7a00b36b",
+      "format": "aas-json",
+      "template_id": "IDTA-02002-1-0"
+    },
+    {
+      "id": "aas-carbon-footprint-1-0",
+      "standard": "AAS",
+      "repository": "admin-shell-io/submodel-templates",
+      "ref": "74339f272a7e700aa92369bdb5fa28e1d5968878",
+      "path": "published/Carbon Footprint/1/0/IDTA 02023 _Template_CarbonFootprint.json",
+      "git_blob_sha1": "d91499c84e028aaa3500270d799a3af144e40a73",
+      "format": "aas-json",
+      "template_id": "IDTA-02023-1-0"
+    }
+  ]
+}
