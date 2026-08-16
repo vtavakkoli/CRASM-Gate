@@ -13,24 +13,28 @@ from benchmark.research.seeding import SeedBundle, fingerprint_files, make_seed_
 from benchmark.research.statistics import mean_ci
 
 _ENV_KEYS = ("BENCHMARK_SEEDS", "PROFILE", "RUN_ID", "MAX_ITEMS")
+_HARD_NEGATIVE_PREFIXES = ("easy:", "same:", "dtype:", "other:")
 
 
 @contextmanager
 def _replicate_environment(bundle: SeedBundle, run_id: str, profile: str, max_items: int | None) -> Iterator[None]:
     """Apply one independent generation/hard-negative/LLM seed bundle.
 
-    The historical benchmark generator derives candidate shuffles from stable
-    strings. For research replicates we salt those strings with two independent
-    seed streams. The original function is restored after every replicate, so
-    the canonical benchmark remains byte-for-byte compatible when this runner
-    is not used.
+    The historical generator derives candidate shuffles from stable strings. For
+    research replicates we salt every shuffle with the generation stream and
+    additionally salt distractor-pool shuffles with the hard-negative stream.
+    The original helper is restored after every replicate, leaving the canonical
+    historical workflow unchanged outside this research runner.
     """
 
     previous = {key: os.environ.get(key) for key in _ENV_KEYS}
     original_shuffle = workflow._stable_shuffle
 
     def seeded_shuffle(values: list[dict], seed_text: str) -> list[dict]:
-        salt = f"generation={bundle.generation_seed};hard-negative={bundle.hard_negative_seed};{seed_text}"
+        if seed_text.startswith(_HARD_NEGATIVE_PREFIXES):
+            salt = f"generation={bundle.generation_seed};hard-negative={bundle.hard_negative_seed};{seed_text}"
+        else:
+            salt = f"generation={bundle.generation_seed};{seed_text}"
         return original_shuffle(values, salt)
 
     workflow._stable_shuffle = seeded_shuffle
@@ -79,8 +83,8 @@ def _replicate_rows(run_dir: Path, bundle: SeedBundle, run_id: str) -> list[dict
                 "f1": float(metric.get("f1", 0.0)),
                 "precision": float(metric.get("precision", 0.0)),
                 "recall": float(metric.get("recall", 0.0)),
-                "validity_rate": float(metric.get("validity_rate", 0.0)),
-                "latency_s": float(metric.get("mean_latency_s", metric.get("latency_s", metric.get("time_s", 0.0)))),
+                "validity_rate": float(metric.get("validity_pass_rate", metric.get("path_validity_rate", 0.0))),
+                "latency_s": float(metric.get("latency_per_sample_s", 0.0)),
             }
         )
     return rows
@@ -111,8 +115,7 @@ def _aggregate_replicates(rows: list[dict]) -> list[dict]:
     for variant, records in sorted(replicate_means.items()):
         summary: dict = {"variant": variant, "replicates": len(records)}
         for metric in ("f1", "precision", "recall", "validity_rate", "latency_s"):
-            ci = mean_ci(record[metric] for record in records)
-            summary[metric] = ci.to_dict()
+            summary[metric] = mean_ci(record[metric] for record in records).to_dict()
         summaries.append(summary)
     return summaries
 
