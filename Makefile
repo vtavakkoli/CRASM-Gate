@@ -1,7 +1,7 @@
 .PHONY: install install-dev build lint lint-delivery unit-test research-test test check \
 	example-opcua-aas example-aas-opcua \
 	benchmark-small benchmark-full reproduce final-report \
-	research-smoke research-publication real-world \
+	research-smoke research-publication real-world evaluation evaluation-smoke \
 	docker-sample-validate docker-full-run docker-run-scenario docker-evaluate docker-report
 
 install:
@@ -30,7 +30,8 @@ research-test:
 		tests/test_research_splits.py \
 		tests/test_real_world_parsers.py \
 		tests/test_external_matchers.py \
-		tests/test_external_baseline_evaluation.py
+		tests/test_external_baseline_evaluation.py \
+		tests/test_evaluation_pipeline.py
 
 test:
 	PYTHONPATH=. pytest -q
@@ -63,6 +64,12 @@ research-publication:
 
 real-world:
 	PYTHONPATH=. python -m benchmark.real_world.run
+
+evaluation:
+	docker compose --profile evaluation up --build --abort-on-container-exit --exit-code-from evaluation
+
+evaluation-smoke:
+	EVALUATION_MODE=smoke docker compose --profile evaluation up --build --abort-on-container-exit --exit-code-from evaluation
 
 docker-sample-validate:
 	docker compose up --build sample-validate

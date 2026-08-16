@@ -23,6 +23,7 @@ output/
 # Downloaded research dependencies / caches
 .cache/isynkgr/
 external/
+external_tools/
 *.jar
 
 # Environment

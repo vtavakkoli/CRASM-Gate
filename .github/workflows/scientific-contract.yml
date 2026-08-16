@@ -27,3 +27,9 @@ jobs:
 
       - name: Smoke-test independent benchmark generations
         run: make research-smoke
+
+      - name: Validate complete-evaluation Compose profile
+        run: docker compose --profile evaluation config --quiet
+
+      - name: Build complete-evaluation container
+        run: docker compose --profile evaluation build evaluation

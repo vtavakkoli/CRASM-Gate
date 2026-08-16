@@ -1,5 +1,6 @@
 services:
   sample-validate:
+    profiles: ["sample"]
     build:
       context: .
       dockerfile: docker/sut/rule_only/Dockerfile
@@ -25,6 +26,7 @@ services:
       - ./benchmark:/app/benchmark:ro
 
   full-run:
+    profiles: ["full"]
     build:
       context: .
       dockerfile: docker/sut/rule_only/Dockerfile
@@ -56,6 +58,7 @@ services:
       - ./benchmark:/app/benchmark:ro
 
   run-scenario:
+    profiles: ["scenario"]
     build:
       context: .
       dockerfile: docker/sut/rule_only/Dockerfile
@@ -81,6 +84,7 @@ services:
       - ./benchmark:/app/benchmark:ro
 
   evaluate:
+    profiles: ["tools"]
     build:
       context: .
       dockerfile: docker/sut/rule_only/Dockerfile
@@ -89,6 +93,7 @@ services:
       - ./:/app
 
   report:
+    profiles: ["tools"]
     build:
       context: .
       dockerfile: docker/sut/rule_only/Dockerfile
@@ -96,8 +101,8 @@ services:
     volumes:
       - ./:/app
 
-
   simple-llm-test:
+    profiles: ["llm"]
     build:
       context: .
       dockerfile: docker/sut/rule_only/Dockerfile
@@ -115,3 +120,32 @@ services:
       ]
     volumes:
       - ./:/app
+
+  evaluation:
+    profiles: ["evaluation"]
+    build:
+      context: .
+      dockerfile: docker/evaluation/Dockerfile
+    environment:
+      PYTHONUNBUFFERED: "1"
+      OLLAMA_HOST: ${OLLAMA_HOST:-http://host.docker.internal:11434}
+      OLLAMA_BASE_URL: ${OLLAMA_BASE_URL:-http://host.docker.internal:11434}
+      MODEL_NAME: ${MODEL_NAME:-gemma4:e2b}
+      EVALUATION_MODE: ${EVALUATION_MODE:-publication}
+      EVALUATION_REPLICATES: ${EVALUATION_REPLICATES:-}
+      EVALUATION_MASTER_SEED: ${EVALUATION_MASTER_SEED:-2026}
+      EVALUATION_BATCH_ID: ${EVALUATION_BATCH_ID:-complete_evaluation}
+      EVALUATION_REAL_WORLD_OFFLINE: ${EVALUATION_REAL_WORLD_OFFLINE:-0}
+      EVALUATION_REQUIRE_EXTERNAL_BASELINES: ${EVALUATION_REQUIRE_EXTERNAL_BASELINES:-0}
+      EVALUATION_GOLD_FILE: ${EVALUATION_GOLD_FILE:-artifacts/real_world/official_pinned/expert_gold.jsonl}
+      AML_COMMAND: ${AML_COMMAND:-}
+      LOGMAP_COMMAND: ${LOGMAP_COMMAND:-}
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
+    command: ["python", "-u", "-m", "benchmark.evaluation_pipeline"]
+    volumes:
+      - ./:/app
+      - ./artifacts:/app/artifacts
+      - ./results:/app/results
+      - ./datasets:/app/datasets:ro
+      - ./external_tools:/external_tools:ro
