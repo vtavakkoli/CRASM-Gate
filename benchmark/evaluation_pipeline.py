@@ -49,7 +49,8 @@ def load_config() -> EvaluationConfig:
         raise ValueError("EVALUATION_MODE must be 'publication' or 'smoke'")
 
     default_replicates = 30 if mode == "publication" else 2
-    replicates = int(os.getenv("EVALUATION_REPLICATES", str(default_replicates)))
+    replicate_value = os.getenv("EVALUATION_REPLICATES", "").strip()
+    replicates = int(replicate_value) if replicate_value else default_replicates
     if mode == "publication" and not 20 <= replicates <= 30:
         raise ValueError("publication evaluation requires EVALUATION_REPLICATES between 20 and 30")
     if replicates < 1:
@@ -61,7 +62,10 @@ def load_config() -> EvaluationConfig:
         master_seed=int(os.getenv("EVALUATION_MASTER_SEED", "2026")),
         batch_id=os.getenv("EVALUATION_BATCH_ID", "complete_evaluation").strip() or "complete_evaluation",
         model_name=os.getenv("MODEL_NAME", "gemma4:e2b").strip() or "gemma4:e2b",
-        ollama_base_url=os.getenv("OLLAMA_BASE_URL", os.getenv("OLLAMA_HOST", "http://host.docker.internal:11434")),
+        ollama_base_url=os.getenv(
+            "OLLAMA_BASE_URL",
+            os.getenv("OLLAMA_HOST", "http://host.docker.internal:11434"),
+        ),
         real_world_offline=_env_bool("EVALUATION_REAL_WORLD_OFFLINE", False),
         require_external_baselines=_env_bool("EVALUATION_REQUIRE_EXTERNAL_BASELINES", False),
     )
@@ -76,7 +80,12 @@ def _write_json(path: Path, payload: object) -> None:
     path.write_text(json.dumps(payload, indent=2), encoding="utf-8")
 
 
-def _run_stage(name: str, command: list[str], output_dir: Path, env: dict[str, str] | None = None) -> StageResult:
+def _run_stage(
+    name: str,
+    command: list[str],
+    output_dir: Path,
+    env: dict[str, str] | None = None,
+) -> StageResult:
     logs_dir = output_dir / "logs"
     logs_dir.mkdir(parents=True, exist_ok=True)
     log_path = logs_dir / f"{name}.log"
@@ -191,6 +200,8 @@ def _write_report(output_dir: Path, config: EvaluationConfig, stages: list[Stage
             "</tr>"
         )
 
+    stage_html = "".join(stage_rows)
+    metric_html = "".join(metric_rows) or '<tr><td colspan="6">No aggregate benchmark summary available.</td></tr>'
     report = f"""<!doctype html>
 <html lang="en">
 <head>
@@ -213,9 +224,9 @@ th {{ background: #f6f8fa; }}
 <p class="status">Overall automated status: {overall}</p>
 <p>Mode: <strong>{html.escape(config.mode)}</strong> · Replicates: <strong>{config.replicates}</strong> · Master seed: <strong>{config.master_seed}</strong> · Model: <strong>{html.escape(config.model_name)}</strong></p>
 <h2>Pipeline stages</h2>
-<table><thead><tr><th>Stage</th><th>Status</th><th>Seconds</th><th>Command</th><th>Note</th></tr></thead><tbody>{''.join(stage_rows)}</tbody></table>
+<table><thead><tr><th>Stage</th><th>Status</th><th>Seconds</th><th>Command</th><th>Note</th></tr></thead><tbody>{stage_html}</tbody></table>
 <h2>Independent-replicate benchmark</h2>
-<table><thead><tr><th>Variant</th><th>Replicates</th><th>F1 mean</th><th>95% CI</th><th>Validity</th><th>Latency/sample (s)</th></tr></thead><tbody>{''.join(metric_rows) or '<tr><td colspan="6">No aggregate benchmark summary available.</td></tr>'}</tbody></table>
+<table><thead><tr><th>Variant</th><th>Replicates</th><th>F1 mean</th><th>95% CI</th><th>Validity</th><th>Latency/sample (s)</th></tr></thead><tbody>{metric_html}</tbody></table>
 <h2>Official-source preparation</h2>
 <p>OPC UA nodes: <strong>{html.escape(str(real_world.get('opcua_nodes', 'n/a')))}</strong> · AAS elements: <strong>{html.escape(str(real_world.get('aas_elements', 'n/a')))}</strong> · Annotation tasks: <strong>{html.escape(str(real_world.get('annotation_tasks', 'n/a')))}</strong></p>
 <h2>Scientific boundary</h2>
@@ -231,7 +242,9 @@ th {{ background: #f6f8fa; }}
             "overall_status": overall.lower(),
             "config": asdict(config),
             "stages": [asdict(stage) for stage in stages],
-            "research_summary_path": str(Path("artifacts") / "research" / config.batch_id / "summary.json"),
+            "research_summary_path": str(
+                Path("artifacts") / "research" / config.batch_id / "summary.json"
+            ),
             "real_world_manifest_path": "artifacts/real_world/official_pinned/manifest.json",
             "report": str(output_dir / "REPORT.html"),
         },
@@ -240,7 +253,10 @@ th {{ background: #f6f8fa; }}
 
 def _run_optional_matcher(matcher: str, env_name: str, output_dir: Path) -> StageResult:
     if not os.getenv(env_name, "").strip():
-        return _skipped(matcher, f"{env_name} is not configured; no external matcher result was fabricated")
+        return _skipped(
+            matcher,
+            f"{env_name} is not configured; no external matcher result was fabricated",
+        )
     return _run_stage(
         matcher,
         [
@@ -292,7 +308,12 @@ def run_complete_evaluation(config: EvaluationConfig) -> int:
         ):
             return 1
     else:
-        stages.append(_skipped("llm_preflight", "smoke mode uses the benchmark fast profile and does not require the external LLM"))
+        stages.append(
+            _skipped(
+                "llm_preflight",
+                "smoke mode uses the benchmark fast profile and does not require the external LLM",
+            )
+        )
         _write_report(output_dir, config, stages)
 
     real_world_command = [sys.executable, "-m", "benchmark.real_world.run"]
@@ -349,19 +370,30 @@ def run_complete_evaluation(config: EvaluationConfig) -> int:
     if not required("independent_replicates", benchmark_command):
         return 1
 
-    gold = Path(os.getenv("EVALUATION_GOLD_FILE", "artifacts/real_world/official_pinned/expert_gold.jsonl"))
+    gold = Path(
+        os.getenv(
+            "EVALUATION_GOLD_FILE",
+            "artifacts/real_world/official_pinned/expert_gold.jsonl",
+        )
+    )
     if gold.exists():
         stages.append(
             _skipped(
                 "real_world_accuracy",
-                f"expert gold found at {gold}; scoring Agentic-ISynKGR on official-source records still requires a dedicated real-world prediction runner",
+                (
+                    f"expert gold found at {gold}; scoring Agentic-ISynKGR on official-source records "
+                    "still requires a dedicated real-world prediction runner"
+                ),
             )
         )
     else:
         stages.append(
             _skipped(
                 "real_world_accuracy",
-                "expert gold is not present; annotate expert_annotation_queue.jsonl before reporting real-world accuracy/F1",
+                (
+                    "expert gold is not present; annotate expert_annotation_queue.jsonl before "
+                    "reporting real-world accuracy/F1"
+                ),
             )
         )
     _write_report(output_dir, config, stages)
