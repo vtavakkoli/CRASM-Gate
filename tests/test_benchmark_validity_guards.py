@@ -92,3 +92,22 @@ def test_scenarios_have_distinct_component_activation(monkeypatch):
     no_retrieval = pipeline.run("opcua", "aas", source_raw="x", mode="hybrid", config=TranslatorConfig(component_flags={"retrieval": False}))
     assert full.provenance.metadata["execution"]["retrieval_ran"] is True
     assert no_retrieval.provenance.metadata["execution"]["retrieval_ran"] is False
+
+
+def test_hybrid_adapter_override_does_not_leak_into_canonical_registry(monkeypatch):
+    """A facade override must not poison later Translator calls in the same process."""
+
+    from isynkgr.pipeline import adaptive_candidate_ranker as ranker_mod
+    from isynkgr.pipeline import hybrid as hybrid_mod
+
+    original_registry = ranker_mod.ADAPTERS
+    assert "iso15926" in original_registry
+
+    with monkeypatch.context() as scoped:
+        scoped.setattr(hybrid_mod, "ADAPTERS", {"opcua": _Adapter("opcua"), "aas": _Adapter("aas")})
+        pipeline = HybridPipeline(llm=_HallucinatingLLM(), retriever=_Retriever(), rules=RuleEngine())
+        pipeline.run("opcua", "aas", source_raw="x", mode="hybrid", config=TranslatorConfig(component_flags={"rules": False}))
+        assert ranker_mod.ADAPTERS is original_registry
+
+    assert ranker_mod.ADAPTERS is original_registry
+    assert "iso15926" in ranker_mod.ADAPTERS

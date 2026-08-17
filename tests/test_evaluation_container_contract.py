@@ -1,19 +1,27 @@
 from pathlib import Path
 
-
-def test_evaluation_image_contains_mutable_dataset_copy() -> None:
-    dockerfile = Path("docker/evaluation/Dockerfile").read_text(encoding="utf-8")
-    compose = Path("docker-compose.yml").read_text(encoding="utf-8")
-
-    assert "COPY datasets /app/datasets" in dockerfile
-    evaluation_block = compose.split("\n  evaluation:\n", 1)[1]
-    assert "./:/app" not in evaluation_block
-    assert "./datasets:/app/datasets:ro" not in evaluation_block
-    assert "./artifacts:/app/artifacts" in evaluation_block
-    assert "./results:/app/results" in evaluation_block
+from isynkgr.pipeline.adaptive_candidate_ranker import ADAPTERS
 
 
-def test_evaluation_image_checks_required_standard_adapters() -> None:
-    dockerfile = Path("docker/evaluation/Dockerfile").read_text(encoding="utf-8")
-    for adapter in ("opcua", "aas", "iec61499", "ieee1451", "iso15926"):
-        assert adapter in dockerfile
+def test_evaluation_workspace_dataset_tree_is_writable() -> None:
+    """The evaluation image must be able to regenerate stale benchmark fixtures.
+
+    This is intentionally a runtime contract rather than a Dockerfile-text test so
+    the same assertion works both on the host checkout and inside the built image.
+    """
+
+    dataset_root = Path("datasets")
+    assert dataset_root.is_dir(), "evaluation workspace is missing datasets/"
+
+    probe = dataset_root / ".evaluation-write-probe"
+    try:
+        probe.write_text("writable\n", encoding="utf-8")
+        assert probe.read_text(encoding="utf-8") == "writable\n"
+    finally:
+        probe.unlink(missing_ok=True)
+
+
+def test_required_standard_adapters_are_registered_at_runtime() -> None:
+    required = {"opcua", "aas", "iec61499", "ieee1451", "iso15926"}
+    missing = required.difference(ADAPTERS)
+    assert not missing, f"missing standard adapters: {sorted(missing)}"

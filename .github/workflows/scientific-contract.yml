@@ -3,7 +3,9 @@ name: research-contract
 on:
   pull_request:
   push:
-    branches: [main]
+    branches:
+      - main
+      - "agent/**"
 
 jobs:
   scientific-contract:
@@ -34,10 +36,16 @@ jobs:
       - name: Build complete-evaluation container
         run: docker compose --profile evaluation build evaluation
 
-      - name: Run evaluation-container regression tests
+      - name: Run complete test suite inside evaluation container
         run: |
           docker compose --profile evaluation run --rm --no-deps \
-            evaluation python -m pytest -q \
-            tests/test_dataset_validation.py \
-            tests/test_full_workflow.py \
-            tests/unit/test_framework_smoke.py
+            evaluation python -m pytest -q
+
+      - name: Run end-to-end Docker evaluation smoke pipeline
+        env:
+          EVALUATION_MODE: smoke
+          EVALUATION_BATCH_ID: ci_smoke
+        run: |
+          docker compose --profile evaluation up \
+            --abort-on-container-exit \
+            --exit-code-from evaluation
