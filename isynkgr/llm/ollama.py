@@ -7,7 +7,9 @@ import urllib.error
 import urllib.request
 from datetime import datetime, timezone
 from pathlib import Path
+from typing import Any
 
+from isynkgr.llm.schemas import resolve_json_schema
 from isynkgr.utils.caching import JsonCache
 from isynkgr.utils.hashing import stable_hash
 
@@ -75,7 +77,7 @@ class OllamaClient:
         if not text:
             raise ValueError("Ollama returned empty model response")
 
-        # Fast path for native Ollama format=json responses.
+        # Fast path for native Ollama format=json/JSON-Schema responses.
         try:
             parsed = json.loads(text)
         except json.JSONDecodeError:
@@ -98,7 +100,7 @@ class OllamaClient:
             raise ValueError("Model response JSON must be an object")
         return parsed
 
-    def _call_generate(self, endpoint: str, prompt: str, seed: int) -> dict:
+    def _call_generate(self, endpoint: str, prompt: str, seed: int, response_format: str | dict[str, Any]) -> dict:
         options = {"seed": seed, "temperature": 0, "num_predict": self.num_predict}
         if self.num_ctx > 0:
             options["num_ctx"] = self.num_ctx
@@ -106,7 +108,10 @@ class OllamaClient:
             "model": self.model,
             "prompt": prompt,
             "stream": False,
-            "format": "json",
+            # Ollama accepts either the literal "json" or a JSON Schema object.
+            # Mapping calls use the schema object so confidence is guaranteed to be
+            # numeric rather than free-form labels such as "high"/"medium"/"low".
+            "format": response_format,
             "think": False,
             "options": options,
         }
@@ -138,7 +143,22 @@ class OllamaClient:
         }
 
     def complete_json(self, prompt: str, schema_name: str, seed: int) -> dict:
-        key = stable_hash({"m": self.model, "p": prompt, "s": schema_name, "seed": seed})
+        schema = resolve_json_schema(schema_name)
+        response_format: str | dict[str, Any] = schema if schema is not None else "json"
+
+        # Include the resolved response contract in the cache key. This invalidates
+        # cached free-form JSON produced before a schema was introduced or changed,
+        # preventing stale values such as confidence="high" from bypassing the new
+        # structured-output contract.
+        key = stable_hash(
+            {
+                "m": self.model,
+                "p": prompt,
+                "s": schema_name,
+                "format": response_format,
+                "seed": seed,
+            }
+        )
         cached = self.cache.get(key)
         if cached and not cached.get("_llm_error"):
             self.last_error = cached.get("_llm_error")
@@ -150,7 +170,7 @@ class OllamaClient:
         total_attempts = self.max_retries + 1
         for attempt in range(1, total_attempts + 1):
             try:
-                parsed = self._call_generate(endpoint, prompt, seed + attempt - 1)
+                parsed = self._call_generate(endpoint, prompt, seed + attempt - 1, response_format)
                 self.last_error = None
                 self.cache.set(key, parsed)
                 return parsed
@@ -172,7 +192,9 @@ class OllamaClient:
             "message": "Ollama request failed",
             "attempts": errors,
             "timeout_s": self.generate_timeout_s,
-            "hint": "Local generation can be slow or may emit malformed JSON. Lower OLLAMA_GENERATE_TIMEOUT_S for fail-fast runs, raise OLLAMA_NUM_PREDICT only if JSON is truncated, opt in to OLLAMA_GENERATE_MAX_RETRIES only when retry latency is acceptable, check OLLAMA_BASE_URL, and ensure /api/generate is healthy.",
+            "schema_name": schema_name,
+            "structured_output": schema is not None,
+            "hint": "Local generation can be slow or may emit malformed JSON. Mapping calls require an Ollama version that supports JSON Schema in the format field. Lower OLLAMA_GENERATE_TIMEOUT_S for fail-fast runs, raise OLLAMA_NUM_PREDICT only if JSON is truncated, opt in to OLLAMA_GENERATE_MAX_RETRIES only when retry latency is acceptable, check OLLAMA_BASE_URL, and ensure /api/generate is healthy.",
         }
         parsed = {"mappings": [], "_llm_error": llm_error}
         self.last_error = llm_error
