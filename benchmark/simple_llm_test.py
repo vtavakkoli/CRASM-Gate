@@ -34,6 +34,10 @@ SAMPLES: list[Sample] = [
 
 
 def _prompt(sample: Sample) -> str:
+    transform_rule = (
+        'For mapping_type="transform", return transform={"op":"identity","args":{}} unless a more specific operation is required. '
+        'For every other mapping_type, transform MUST be null.'
+    )
     return (
         "You are generating industrial mapping output. "
         "Return ONLY valid JSON with this exact top-level shape: {\"mappings\": [ ... ]}. "
@@ -44,7 +48,12 @@ def _prompt(sample: Sample) -> str:
         f"Expected target_path: {sample.expected_target_path or '<empty for no_match>'}\n"
         f"Expected mapping_type: {sample.expected_mapping_type}\n"
         f"Context: {sample.rationale_hint}\n"
-        "Return one mapping with fields: source_path,target_path,mapping_type,confidence,rationale,evidence."
+        "Schema rules:\n"
+        "- confidence MUST be a JSON number from 0.0 through 1.0; never use labels such as high, medium, or low.\n"
+        "- evidence MUST be a JSON array of strings.\n"
+        f"- {transform_rule}\n"
+        "- rationale MUST be a string of at least 8 characters.\n"
+        "Return exactly one mapping with fields: source_path,target_path,mapping_type,transform,confidence,rationale,evidence."
     )
 
 
@@ -62,7 +71,17 @@ def run(model: str, base_url: str | None, dry_run: bool = False) -> int:
         prompt = _prompt(sample)
 
         if dry_run:
-            raw = {"mappings": [expected | {"confidence": 1.0, "rationale": "dry run", "evidence": []}]}
+            raw = {
+                "mappings": [
+                    expected
+                    | {
+                        "transform": {"op": "identity", "args": {}} if sample.expected_mapping_type == "transform" else None,
+                        "confidence": 1.0,
+                        "rationale": "dry run schema-valid mapping",
+                        "evidence": [],
+                    }
+                ]
+            }
         else:
             raw = client.complete_json(prompt=prompt, schema_name="simple_llm_test", seed=4242 + idx)
 
