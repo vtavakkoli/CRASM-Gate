@@ -44,13 +44,15 @@ def _env_bool(name: str, default: bool = False) -> bool:
 
 
 def load_config() -> EvaluationConfig:
-    mode = os.getenv("EVALUATION_MODE", "publication").strip().lower()
-    if mode not in {"publication", "smoke"}:
-        raise ValueError("EVALUATION_MODE must be 'publication' or 'smoke'")
+    mode = os.getenv("EVALUATION_MODE", "single").strip().lower()
+    if mode not in {"single", "publication", "smoke"}:
+        raise ValueError("EVALUATION_MODE must be 'single', 'publication', or 'smoke'")
 
-    default_replicates = 30 if mode == "publication" else 2
+    default_replicates = {"single": 1, "publication": 30, "smoke": 2}[mode]
     replicate_value = os.getenv("EVALUATION_REPLICATES", "").strip()
     replicates = int(replicate_value) if replicate_value else default_replicates
+    if mode == "single" and replicates != 1:
+        raise ValueError("single evaluation requires EVALUATION_REPLICATES=1")
     if mode == "publication" and not 20 <= replicates <= 30:
         raise ValueError("publication evaluation requires EVALUATION_REPLICATES between 20 and 30")
     if replicates < 1:
@@ -293,7 +295,7 @@ def run_complete_evaluation(config: EvaluationConfig) -> int:
     if not required("package_build", [sys.executable, "-m", "build"]):
         return 1
 
-    if config.mode == "publication":
+    if config.mode != "smoke":
         if not required(
             "llm_preflight",
             [
@@ -365,7 +367,7 @@ def run_complete_evaluation(config: EvaluationConfig) -> int:
     ]
     if config.mode == "publication":
         benchmark_command.append("--publication")
-    else:
+    elif config.mode == "smoke":
         benchmark_command.extend(["--profile", "fast"])
     if not required("independent_replicates", benchmark_command):
         return 1
