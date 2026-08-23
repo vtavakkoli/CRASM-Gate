@@ -6,6 +6,25 @@ from pathlib import Path
 from benchmark.evaluation_pipeline import EvaluationConfig, StageResult, _write_report, load_config
 
 
+def test_single_mode_is_default_and_runs_one_replicate(monkeypatch) -> None:
+    monkeypatch.delenv("EVALUATION_MODE", raising=False)
+    monkeypatch.delenv("EVALUATION_REPLICATES", raising=False)
+    config = load_config()
+    assert config.mode == "single"
+    assert config.replicates == 1
+
+
+def test_single_mode_rejects_multiple_replicates(monkeypatch) -> None:
+    monkeypatch.setenv("EVALUATION_MODE", "single")
+    monkeypatch.setenv("EVALUATION_REPLICATES", "2")
+    try:
+        load_config()
+    except ValueError as exc:
+        assert "EVALUATION_REPLICATES=1" in str(exc)
+    else:
+        raise AssertionError("single mode accepted more than one replicate")
+
+
 def test_smoke_mode_defaults_to_two_replicates(monkeypatch) -> None:
     monkeypatch.setenv("EVALUATION_MODE", "smoke")
     monkeypatch.delenv("EVALUATION_REPLICATES", raising=False)
