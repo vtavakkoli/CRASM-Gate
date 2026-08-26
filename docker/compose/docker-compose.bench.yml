@@ -1,13 +1,15 @@
 services:
-  adaptive_candidate_ranker:
+  crasm_gate:
     build:
       context: ../..
-      dockerfile: docker/sut/isynkgr_hybrid/Dockerfile
+      dockerfile: docker/sut/rule_only/Dockerfile
     environment:
       DATASET_DIR: ${DATASET_DIR:-/data/crosswalk}
-      OUTPUT_DIR: ${OUTPUT_DIR:-/out/adaptive_candidate_ranker}
+      OUTPUT_DIR: ${OUTPUT_DIR:-/out/crasm_gate}
       CONFIG_PATH: ${CONFIG_PATH:-/config/config.json}
+      # Historical internal mode; public service/method name is CRASM-Gate.
       SUT_MODE: adaptive_candidate_ranker
+      COMPONENT_FLAGS: '{"agentic_interpreter":true,"feedback_repair":true,"llm":true}'
       OLLAMA_BASE_URL: ${OLLAMA_BASE_URL:-http://host.docker.internal:11434}
     extra_hosts:
       - "host.docker.internal:host-gateway"
@@ -16,18 +18,17 @@ services:
       - ../../results:/out
       - ../../benchmark:/config
 
-  isynkgr_hybrid:
+  crasm:
     build:
       context: ../..
-      dockerfile: docker/sut/isynkgr_hybrid/Dockerfile
+      dockerfile: docker/sut/rule_only/Dockerfile
     environment:
       DATASET_DIR: ${DATASET_DIR:-/data/crosswalk}
-      OUTPUT_DIR: ${OUTPUT_DIR:-/out/isynkgr_hybrid}
+      OUTPUT_DIR: ${OUTPUT_DIR:-/out/crasm}
       CONFIG_PATH: ${CONFIG_PATH:-/config/config.json}
-      SUT_MODE: hybrid
-      OLLAMA_BASE_URL: ${OLLAMA_BASE_URL:-http://host.docker.internal:11434}
-    extra_hosts:
-      - "host.docker.internal:host-gateway"
+      # Historical internal mode; public service/method name is CRASM.
+      SUT_MODE: agentic_interpreter
+      COMPONENT_FLAGS: '{"rules":true,"retrieval":true,"llm":false,"agentic_interpreter":true,"feedback_repair":true}'
     volumes:
       - ../../datasets/v1:/data
       - ../../results:/out
@@ -59,9 +60,6 @@ services:
       OUTPUT_DIR: ${OUTPUT_DIR:-/out/rag_only}
       CONFIG_PATH: ${CONFIG_PATH:-/config/config.json}
       SUT_MODE: rag_only
-      OLLAMA_BASE_URL: ${OLLAMA_BASE_URL:-http://host.docker.internal:11434}
-    extra_hosts:
-      - "host.docker.internal:host-gateway"
     volumes:
       - ../../datasets/v1:/data
       - ../../results:/out
