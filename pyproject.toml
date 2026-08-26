@@ -57,8 +57,8 @@ isynkgr-benchmark = "isynkgr.cli:run_bench_cli"
 isynkgr-gen-samples = "isynkgr.cli:gen_samples_main"
 
 [project.urls]
-Repository = "https://github.com/vtavakkoli/CRASM"
-Issues = "https://github.com/vtavakkoli/CRASM/issues"
+Repository = "https://github.com/vtavakkoli/CRASM-Gate"
+Issues = "https://github.com/vtavakkoli/CRASM-Gate/issues"
 
 [tool.setuptools]
 include-package-data = true

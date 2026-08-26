@@ -1,6 +1,6 @@
 # CRASM Delivery and Operations Guide
 
-This guide describes the supported delivery surface of **CRASM** and **CRASM-Gate**. The scientific benchmark and experiment harness remain available under `benchmark/`, `datasets/`, and the research tests.
+This guide describes the supported delivery surface of **CRASM** and **CRASM-Gate**. The scientific benchmark and experiment harness live under `benchmark/`, `datasets/`, and the research tests.
 
 ## 1. Runtime installation
 
@@ -28,7 +28,6 @@ from crasm import CRASM_GATE_MODE, CRASM_MODE, Translator, TranslatorConfig
 
 translator = Translator(TranslatorConfig(seed=42))
 
-# Deterministic proposed method.
 result = translator.translate(
     "opcua",
     "aas",
@@ -40,7 +39,6 @@ result = translator.translate(
     ],
 )
 
-# Complete selectively model-assisted framework.
 gated_result = translator.translate(
     "opcua",
     "aas",
@@ -53,9 +51,7 @@ gated_result = translator.translate(
 )
 ```
 
-The public facade normalizes common standard names such as `OPC UA`, `IEC 61499`, `IEEE 1451`, and `ISO 15926` to canonical internal identifiers.
-
-The historical `isynkgr` import namespace remains supported only for compatibility with existing scripts and frozen research artifacts.
+The public facade normalizes common standard names such as `OPC UA`, `IEC 61499`, `IEEE 1451`, and `ISO 15926` to canonical internal identifiers. The historical `isynkgr` import namespace remains a compatibility surface for existing scripts and frozen research artifacts.
 
 ## 3. Command-line interface
 
@@ -78,9 +74,7 @@ crasm-translate opcua aas datasets/v1/opcua/synthetic/opcua_000.xml \
   --output result.json
 ```
 
-Candidate files may contain either one target path per line or JSONL objects with a `target_path` or `path` field.
-
-Use `crasm-translate --help` for the complete CLI contract. Legacy `isynkgr-*` commands remain installed as compatibility aliases.
+Candidate files may contain either one target path per line or JSONL objects with a `target_path` or `path` field. Use `crasm-translate --help` for the complete CLI contract. Legacy `isynkgr-*` commands remain compatibility aliases, but all benchmark and sample-generation commands now delegate to the canonical top-level benchmark stack.
 
 ## 4. Execution modes
 
@@ -104,36 +98,35 @@ The old modes `crasm_llm` and `crasm+llm` are deprecated aliases for `crasm_gate
 
 ## 5. Quality gates
 
-Delivery-focused checks:
-
 ```bash
 make lint-delivery
 make unit-test
+make research-test
+make test
 python -m build
 ```
 
-Scientific-contract check:
+## 6. Benchmark and Docker workflows
+
+The supported local benchmark entry points are:
 
 ```bash
-make research-test
+make benchmark-crasm
+make benchmark-gate
+make research-smoke
+make research-publication
 ```
 
-Full repository tests:
+The repository uses one shared SUT image at `docker/sut/Dockerfile`, a production-style runtime image at `docker/runtime/Dockerfile`, and a self-contained scientific evaluation image at `docker/evaluation/Dockerfile`.
 
-```bash
-make test
-```
-
-## 6. Docker and reproducible research
-
-Typical commands include:
+Useful Docker commands are:
 
 ```bash
 make docker-sample-validate
 make docker-full-run
 make docker-run-scenario
-make benchmark-small
-make benchmark-full
+make evaluation-smoke
+make evaluation
 ```
 
 The single-scenario Docker service defaults to CRASM. Override it with:
@@ -166,6 +159,7 @@ The preferred public delivery surface is:
 - `crasm.CRASM_GATE_MODE`;
 - `crasm-translate`;
 - `crasm-benchmark`;
+- `crasm-gen-samples`;
 - canonical mapping/result contracts returned by the translator.
 
-The `isynkgr` namespace, historical strategy identifiers, and `isynkgr-*` commands are compatibility surfaces. Modules under `benchmark/` and experiment-specific helpers are research interfaces and may evolve independently of the public runtime API.
+The `isynkgr` namespace and historical strategy identifiers are compatibility surfaces. Modules under `benchmark/` and experiment-specific helpers are research interfaces and may evolve independently of the public runtime API.

@@ -3,7 +3,7 @@ services:
     profiles: ["sample"]
     build:
       context: .
-      dockerfile: docker/sut/rule_only/Dockerfile
+      dockerfile: docker/sut/Dockerfile
     environment:
       PYTHONUNBUFFERED: "1"
       OLLAMA_HOST: ${OLLAMA_HOST:-http://host.docker.internal:11434}
@@ -29,7 +29,7 @@ services:
     profiles: ["full"]
     build:
       context: .
-      dockerfile: docker/sut/rule_only/Dockerfile
+      dockerfile: docker/sut/Dockerfile
     environment:
       PYTHONUNBUFFERED: "1"
       OLLAMA_HOST: ${OLLAMA_HOST:-http://host.docker.internal:11434}
@@ -61,7 +61,7 @@ services:
     profiles: ["scenario"]
     build:
       context: .
-      dockerfile: docker/sut/rule_only/Dockerfile
+      dockerfile: docker/sut/Dockerfile
     environment:
       PYTHONUNBUFFERED: "1"
       OLLAMA_HOST: ${OLLAMA_HOST:-http://host.docker.internal:11434}
@@ -88,7 +88,7 @@ services:
     profiles: ["tools"]
     build:
       context: .
-      dockerfile: docker/sut/rule_only/Dockerfile
+      dockerfile: docker/sut/Dockerfile
     environment:
       CRASM_SCENARIO: ${CRASM_SCENARIO:-crasm}
     command: ["python", "-u", "-c", "from pathlib import Path; import json, os; from benchmark.evaluate import evaluate_run; scenario=os.getenv('CRASM_SCENARIO','crasm'); print(json.dumps(evaluate_run(Path('results') / scenario / 'predictions'), indent=2))"]
@@ -99,7 +99,7 @@ services:
     profiles: ["tools"]
     build:
       context: .
-      dockerfile: docker/sut/rule_only/Dockerfile
+      dockerfile: docker/sut/Dockerfile
     command: ["python", "-u", "-c", "from benchmark.report import generate_final_report; print(generate_final_report())"]
     volumes:
       - ./:/app
@@ -108,7 +108,7 @@ services:
     profiles: ["llm"]
     build:
       context: .
-      dockerfile: docker/sut/rule_only/Dockerfile
+      dockerfile: docker/sut/Dockerfile
     environment:
       PYTHONUNBUFFERED: "1"
       OLLAMA_BASE_URL: ${OLLAMA_BASE_URL:-http://host.docker.internal:11434}
@@ -134,8 +134,6 @@ services:
       OLLAMA_HOST: ${OLLAMA_HOST:-http://host.docker.internal:11434}
       OLLAMA_BASE_URL: ${OLLAMA_BASE_URL:-http://host.docker.internal:11434}
       MODEL_NAME: ${MODEL_NAME:-gemma4:e2b}
-      # A normal Docker evaluation is intentionally one complete canonical run.
-      # Publication-grade 20-30 replicate evaluation remains explicit/opt-in.
       EVALUATION_MODE: ${EVALUATION_MODE:-single}
       EVALUATION_REPLICATES: ${EVALUATION_REPLICATES:-1}
       EVALUATION_MASTER_SEED: ${EVALUATION_MASTER_SEED:-2026}
@@ -149,9 +147,6 @@ services:
       - "host.docker.internal:host-gateway"
     command: ["python", "-u", "-m", "benchmark.evaluation_pipeline"]
     volumes:
-      # Evaluation code + mutable benchmark fixtures are baked into the image.
-      # Do not overlay /app or /app/datasets with the host checkout: dataset
-      # validation intentionally regenerates stale fixtures and needs write access.
       - ./artifacts:/app/artifacts
       - ./results:/app/results
       - ./.cache/isynkgr:/app/.cache/isynkgr
