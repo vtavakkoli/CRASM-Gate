@@ -1,25 +1,40 @@
 # CRASM Research Evaluation Protocol
 
-This document defines the publication-grade evaluation contract for **CRASM (Constraint- and Role-Aware Semantic Mapping)**. The goal is to separate independent experimental replication from repeated measurements inside one generated benchmark and to keep component attribution scientifically clean.
+This document defines the publication-grade evaluation contract for **CRASM** and **CRASM-Gate**. The goals are to separate independent experimental replication from repeated measurements inside one generated benchmark, keep component attribution scientifically clean, and measure the value of selective model assistance explicitly.
 
 ## Primary scientific hypothesis
 
-The central hypothesis is that **constraint-aware deterministic semantic interpretation, explicit destination/origin role reasoning, and structural validation provide the dominant performance gain**, while a selectively gated LLM is useful as an uncertainty/disagreement resolver rather than as the primary mapping engine.
+The central hypothesis is that **constraint-aware deterministic semantic interpretation, explicit destination/origin role reasoning, and structural validation provide the dominant performance gain**, while selective model assistance is useful only for unresolved cases.
 
-The primary comparison is:
+The primary proposed-method comparison is:
 
 - **CRASM** — deterministic proposed method;
-- **CRASM+LLM** — the same method with selectively gated schema-constrained LLM assistance.
+- **CRASM-Gate** — complete selectively model-assisted framework built on CRASM.
 
-Historical internal benchmark IDs are retained only for artifact compatibility: `agentic_interpreter` corresponds to CRASM and `full_framework` corresponds to CRASM+LLM.
+Historical internal benchmark IDs are retained only for artifact compatibility: `agentic_interpreter` corresponds to CRASM and `full_framework` corresponds to CRASM-Gate.
+
+## CRASM-Gate evaluation hypothesis
+
+CRASM-Gate should be evaluated as a **routing/gating policy plus bounded model assistance**, not as an always-on generative baseline.
+
+The framework should therefore report both overall mapping quality and gate behavior:
+
+- fraction of samples routed to the model;
+- reason for invocation (low confidence, low margin, evidence disagreement, or other configured trigger);
+- accuracy/F1 on invoked samples;
+- accuracy/F1 on non-invoked samples;
+- incremental gain over CRASM;
+- additional latency and token usage caused by invocation.
+
+A small quality improvement with a low invocation rate can be a meaningful deployment result. It should not be presented as evidence that a language model is required for all mappings.
 
 ## Clean ablation contract
 
 Ablations must remove one named mechanism at a time. The publication-facing ablations are:
 
-- **CRASM w/o Role Interpreter** — rules + retrieval, no role interpreter, no LLM;
-- **CRASM w/o Rules** — retrieval + role interpreter, no rules, no LLM;
-- **CRASM w/o Retrieval** — rules + role interpreter, no retrieval, no LLM.
+- **CRASM w/o Role Interpreter** — rules + retrieval, no role interpreter, no model;
+- **CRASM w/o Rules** — retrieval + role interpreter, no rules, no model;
+- **CRASM w/o Retrieval** — rules + role interpreter, no retrieval, no model.
 
 This is intentionally different from the older benchmark semantics, where the no-rules and no-retrieval variants did not explicitly retain the role interpreter. Therefore, historical ablation values must not be reused as results for the corrected CRASM ablations. Re-run the benchmark and regenerate tables.
 
@@ -34,7 +49,7 @@ PYTHONPATH=. python -m benchmark.research.multiseed \
   --batch-id paper_30seed
 ```
 
-Each replicate receives deterministic but independent seed streams for benchmark generation/hard-negative construction, LLM inference, and held-out split construction. The exact plan is written to `manifest.json` before results are interpreted.
+Each replicate receives deterministic but independent seed streams for benchmark generation/hard-negative construction, model inference, and held-out split construction. The exact plan is written to `manifest.json` before results are interpreted.
 
 ### Statistical unit
 
@@ -108,29 +123,43 @@ The examples above are intentionally placeholders rather than guessed CLI syntax
 
 If the required environment variable is absent, the runner returns a visible `skipped` result. In strict evaluation pipelines use `--strict` so a missing external baseline fails the run rather than silently disappearing.
 
-## Recommended paper tables
+## Recommended primary paper table
 
 At minimum report:
 
-- CRASM and CRASM+LLM;
-- CRASM w/o Role Interpreter;
-- CRASM w/o Rules;
-- CRASM w/o Retrieval;
-- LLM-only, RAG-only, rules-only, embedding and semantic-graph baselines;
+- **CRASM-Gate**;
+- **CRASM**;
+- **CRASM w/o Role Interpreter**;
+- **CRASM w/o Rules**;
+- **CRASM w/o Retrieval**;
+- LLM-only, RAG-only, Rules-only, Embedding Similarity, and Semantic Graph Calibrated baselines;
 - mean F1 with 95% CI across independent replicates;
 - validity pass rate with 95% CI;
 - per-sample latency with 95% CI;
-- per-pair and per-difficulty breakdowns;
-- AML and LogMap on the expert-annotated real-world subset;
-- unseen-template and leave-one-standard-out results.
+- model invocation rate for CRASM-Gate;
+- per-pair and per-difficulty breakdowns.
 
-Also report LLM invocation rate and token usage when available. A gated model that matches deterministic quality but is rarely invoked tells a different deployment story from an LLM that runs for every sample.
+A useful compact table layout is:
+
+| Method | F1 ↑ | Validity ↑ | Latency ↓ | Model calls ↓ |
+|---|---:|---:|---:|---:|
+| CRASM-Gate | … | … | … | … |
+| CRASM | … | … | … | 0% |
+| CRASM w/o Role Interpreter | … | … | … | 0% |
+| CRASM w/o Rules | … | … | … | 0% |
+| CRASM w/o Retrieval | … | … | … | 0% |
+
+Also report AML and LogMap on the expert-annotated real-world subset when available, plus unseen-template and leave-one-standard-out results.
 
 ## Naming in papers and reports
 
-Use **CRASM** and **CRASM+LLM** in figures, tables, captions, and prose. The raw IDs `agentic_interpreter` and `full_framework` may appear only when identifying historical artifact directories or exact machine-readable configuration keys.
+Use **CRASM** and **CRASM-Gate** in figures, tables, captions, and prose.
 
-Avoid describing CRASM as an autonomous agentic system. The implementation uses deterministic interpretation and validation, and the optional LLM is bounded by candidate and output contracts.
+Do not use `CRASM+LLM` in new material. Raw IDs such as `agentic_interpreter` and `full_framework` may appear only when identifying historical artifact directories or exact machine-readable compatibility keys.
+
+Avoid describing the method as an autonomous agentic system. CRASM is deterministic; CRASM-Gate adds bounded, selective model assistance and retains deterministic final validation.
+
+See [`NOMENCLATURE.md`](NOMENCLATURE.md) for the complete mapping.
 
 ## Claims that are not supported automatically
 
