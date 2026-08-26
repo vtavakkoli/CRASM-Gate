@@ -5,18 +5,22 @@ import json
 from collections.abc import Sequence
 from pathlib import Path
 
-from isynkgr.pipeline.adaptive_candidate_ranker import Mode, TranslatorConfig
+from isynkgr.pipeline.adaptive_candidate_ranker import TranslatorConfig
 from isynkgr.translator import Translator
 
-MODES: tuple[Mode, ...] = (
-    "adaptive_candidate_ranker",
-    "agentic_interpreter",
-    "semantic_graph_calibrated",
+# CRASM names are the public interface. Historical/internal names remain accepted
+# for reproducibility of older scripts and published artifacts.
+MODES: tuple[str, ...] = (
+    "crasm",
+    "crasm_llm",
     "llm_only",
     "rag_only",
     "rule_only",
-    "graph_only",
     "embedding_only",
+    "semantic_graph_calibrated",
+    "adaptive_candidate_ranker",
+    "agentic_interpreter",
+    "graph_only",
 )
 
 
@@ -44,17 +48,23 @@ def _load_candidate_file(path: str | None) -> list[str]:
 
 def build_translate_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(
-        prog="isynkgr-translate",
-        description="Translate one industrial source artifact using Agentic-ISynKGR.",
+        prog="crasm-translate",
+        description=(
+            "Translate one industrial source artifact with CRASM "
+            "(Constraint- and Role-Aware Semantic Mapping)."
+        ),
     )
     parser.add_argument("source_standard", help="Source standard, e.g. opcua or aas")
     parser.add_argument("target_standard", help="Target standard, e.g. aas or ieee1451")
     parser.add_argument("source", help="Source artifact path")
     parser.add_argument(
         "--mode",
-        default="adaptive_candidate_ranker",
+        default="crasm",
         choices=MODES,
-        help="Translation strategy. LLM-enabled modes require a reachable Ollama endpoint.",
+        help=(
+            "Translation strategy. 'crasm' is deterministic; 'crasm_llm' adds the "
+            "selectively gated LLM path. LLM-enabled modes require a reachable Ollama endpoint."
+        ),
     )
     parser.add_argument(
         "--candidate",

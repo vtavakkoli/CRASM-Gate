@@ -31,13 +31,25 @@ _STANDARD_ALIASES = {
     "iso15926": "iso15926",
 }
 
+_PUBLIC_MODE_ALIASES: dict[str, Mode] = {
+    # CRASM is the deterministic proposed method.
+    "crasm": "agentic_interpreter",
+    # CRASM+LLM is the complete gated model-assisted framework.
+    "crasm_llm": "adaptive_candidate_ranker",
+    "crasm+llm": "adaptive_candidate_ranker",
+}
+
 
 class Translator:
-    """Public translation facade for Agentic-ISynKGR.
+    """Public translation facade for CRASM.
 
-    The facade keeps file loading, standard-name normalization, and dependency
-    construction outside the research pipeline. A pipeline can be injected for
-    unit tests or embedding the framework in a larger service.
+    CRASM stands for Constraint- and Role-Aware Semantic Mapping.  The default
+    public mode is deterministic ``crasm``.  ``crasm_llm`` adds the selectively
+    gated, candidate-constrained LLM path while preserving the same deterministic
+    role interpretation and validation stack.
+
+    The historical ``isynkgr`` Python namespace and internal mode identifiers are
+    retained for backward compatibility with previously published artifacts.
     """
 
     def __init__(
@@ -55,7 +67,7 @@ class Translator:
 
     @staticmethod
     def supported_standards() -> tuple[str, ...]:
-        """Return canonical standard identifiers accepted by the framework."""
+        """Return canonical standard identifiers accepted by CRASM."""
 
         return tuple(sorted(ADAPTERS))
 
@@ -83,12 +95,42 @@ class Translator:
                 pass
         return source
 
+    @staticmethod
+    def _config_with_flags(config: TranslatorConfig, flags: dict[str, bool]) -> TranslatorConfig:
+        return TranslatorConfig(
+            model_name=config.model_name,
+            seed=config.seed,
+            max_repair_iterations=config.max_repair_iterations,
+            enable_vector_retrieval=config.enable_vector_retrieval,
+            component_flags=flags,
+        )
+
+    @classmethod
+    def _resolve_mode(cls, mode: str, config: TranslatorConfig) -> tuple[Mode, TranslatorConfig]:
+        requested = str(mode or "crasm").strip().lower()
+        internal_mode = _PUBLIC_MODE_ALIASES.get(requested)
+        if internal_mode is None:
+            # Preserve the legacy/internal modes for reproducibility and advanced use.
+            internal_mode = requested  # type: ignore[assignment]
+            return internal_mode, config
+
+        if requested in {"crasm_llm", "crasm+llm"}:
+            flags = dict(config.component_flags or {})
+            flags.setdefault("agentic_interpreter", True)
+            flags.setdefault("feedback_repair", True)
+            flags.setdefault("llm", True)
+            return internal_mode, cls._config_with_flags(config, flags)
+
+        # ``agentic_interpreter`` is the historical internal identifier for the
+        # deterministic CRASM role-aware path and already enables the required flags.
+        return internal_mode, config
+
     def translate(
         self,
         source_standard: str,
         target_standard: str,
         source_artifact: str | bytes | dict[str, Any],
-        mode: Mode = "adaptive_candidate_ranker",
+        mode: str = "crasm",
         config: TranslatorConfig | None = None,
         target_candidates: list[str] | None = None,
     ) -> TranslationResult:
@@ -98,12 +140,14 @@ class Translator:
             source_standard: Source standard name or supported alias.
             target_standard: Target standard name or supported alias.
             source_artifact: Path, bytes, textual payload, or parsed dictionary.
-            mode: Pipeline strategy to execute.
+            mode: Public CRASM mode (``crasm`` or ``crasm_llm``) or a legacy
+                internal strategy identifier.
             config: Optional per-call configuration override.
             target_candidates: Optional bounded target-candidate universe.
         """
 
         cfg = config or self.config
+        internal_mode, cfg = self._resolve_mode(mode, cfg)
         source = self.normalize_standard(source_standard)
         target = self.normalize_standard(target_standard)
         raw = self._load_source(source_artifact)
@@ -111,7 +155,7 @@ class Translator:
             source,
             target,
             raw,
-            mode=mode,
+            mode=internal_mode,
             config=cfg,
             target_candidates=target_candidates,
         )

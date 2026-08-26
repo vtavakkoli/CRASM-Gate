@@ -1,12 +1,27 @@
-# Research Evaluation Protocol
+# CRASM Research Evaluation Protocol
 
-This document defines the publication-grade evaluation contract for Agentic-ISynKGR. The goal is to separate **independent experimental replication** from repeated measurements inside one generated benchmark.
+This document defines the publication-grade evaluation contract for **CRASM (Constraint- and Role-Aware Semantic Mapping)**. The goal is to separate independent experimental replication from repeated measurements inside one generated benchmark and to keep component attribution scientifically clean.
 
 ## Primary scientific hypothesis
 
-The central hypothesis is that **constraint-aware deterministic semantic interpretation plus structural validation provides the dominant performance gain**, while a selectively gated LLM is useful as an uncertainty/disagreement resolver rather than as the primary mapping engine.
+The central hypothesis is that **constraint-aware deterministic semantic interpretation, explicit destination/origin role reasoning, and structural validation provide the dominant performance gain**, while a selectively gated LLM is useful as an uncertainty/disagreement resolver rather than as the primary mapping engine.
 
-The clean no-generative-LLM comparison is `agentic_interpreter` versus `full_framework`. The historical `ablation_no_llm` configuration is not equivalent: it also removes the deterministic interpretation/feedback-repair stack.
+The primary comparison is:
+
+- **CRASM** — deterministic proposed method;
+- **CRASM+LLM** — the same method with selectively gated schema-constrained LLM assistance.
+
+Historical internal benchmark IDs are retained only for artifact compatibility: `agentic_interpreter` corresponds to CRASM and `full_framework` corresponds to CRASM+LLM.
+
+## Clean ablation contract
+
+Ablations must remove one named mechanism at a time. The publication-facing ablations are:
+
+- **CRASM w/o Role Interpreter** — rules + retrieval, no role interpreter, no LLM;
+- **CRASM w/o Rules** — retrieval + role interpreter, no rules, no LLM;
+- **CRASM w/o Retrieval** — rules + role interpreter, no retrieval, no LLM.
+
+This is intentionally different from the older benchmark semantics, where the no-rules and no-retrieval variants did not explicitly retain the role interpreter. Therefore, historical ablation values must not be reused as results for the corrected CRASM ablations. Re-run the benchmark and regenerate tables.
 
 ## Independent-replicate protocol
 
@@ -35,7 +50,7 @@ The runner writes:
 - `replicate_metrics.csv` — every pair/configuration/replicate metric;
 - `summary.json` — complete confidence-interval objects;
 - `summary.csv` — compact paper-ready aggregate table;
-- `REPORT.md` — human-readable summary.
+- `REPORT.md` — human-readable result summary.
 
 A publication batch is considered complete only when every requested replicate succeeds. `--publication` therefore exits non-zero if any replicate fails.
 
@@ -69,7 +84,7 @@ PYTHONPATH=. python -m benchmark.research.splits \
   --standard-key source_standard
 ```
 
-Agentic-ISynKGR is largely rule/ranking based rather than an end-to-end learned model. Consequently, “train” in these split artifacts means configuration/calibration/reference material. The held-out side must not be used to tune thresholds, rules, prompts, candidate policies, or model selection.
+CRASM is largely rule/ranking based rather than an end-to-end learned model. Consequently, “train” in these split artifacts means configuration/calibration/reference material. The held-out side must not be used to tune thresholds, rules, prompts, candidate policies, or model selection.
 
 ## External ontology/schema baselines
 
@@ -97,17 +112,25 @@ If the required environment variable is absent, the runner returns a visible `sk
 
 At minimum report:
 
+- CRASM and CRASM+LLM;
+- CRASM w/o Role Interpreter;
+- CRASM w/o Rules;
+- CRASM w/o Retrieval;
+- LLM-only, RAG-only, rules-only, embedding and semantic-graph baselines;
 - mean F1 with 95% CI across independent replicates;
 - validity pass rate with 95% CI;
 - per-sample latency with 95% CI;
 - per-pair and per-difficulty breakdowns;
-- full framework versus deterministic agentic interpreter;
-- LLM-only, retrieval-only, rule-only, embedding and graph baselines;
-- no-rules and no-retrieval ablations;
 - AML and LogMap on the expert-annotated real-world subset;
 - unseen-template and leave-one-standard-out results.
 
 Also report LLM invocation rate and token usage when available. A gated model that matches deterministic quality but is rarely invoked tells a different deployment story from an LLM that runs for every sample.
+
+## Naming in papers and reports
+
+Use **CRASM** and **CRASM+LLM** in figures, tables, captions, and prose. The raw IDs `agentic_interpreter` and `full_framework` may appear only when identifying historical artifact directories or exact machine-readable configuration keys.
+
+Avoid describing CRASM as an autonomous agentic system. The implementation uses deterministic interpretation and validation, and the optional LLM is bounded by candidate and output contracts.
 
 ## Claims that are not supported automatically
 
