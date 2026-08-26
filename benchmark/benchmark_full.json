@@ -1,7 +1,7 @@
 {
   "seed": 42,
   "runs_per_pair": 1,
-  "run_id_prefix": "run",
+  "run_id_prefix": "crasm",
   "standards": [
     "OPCUA",
     "AAS",
@@ -10,30 +10,12 @@
     "ISO15926"
   ],
   "pairs": [
-    [
-      "OPCUA",
-      "AAS"
-    ],
-    [
-      "AAS",
-      "OPCUA"
-    ],
-    [
-      "IEEE1451",
-      "IEC61499"
-    ],
-    [
-      "IEC61499",
-      "IEEE1451"
-    ],
-    [
-      "OPCUA",
-      "IEEE1451"
-    ],
-    [
-      "ISO15926",
-      "AAS"
-    ]
+    ["OPCUA", "AAS"],
+    ["AAS", "OPCUA"],
+    ["IEEE1451", "IEC61499"],
+    ["IEC61499", "IEEE1451"],
+    ["OPCUA", "IEEE1451"],
+    ["ISO15926", "AAS"]
   ],
   "items_per_standard": 240,
   "tiers": [
@@ -42,35 +24,15 @@
     "realistic"
   ],
   "variants": [
-    {
-      "name": "full_framework"
-    },
-    {
-      "name": "rule_based_only"
-    },
-    {
-      "name": "llm_only"
-    },
-    {
-      "name": "rag_only"
-    },
-    {
-      "name": "embedding_similarity"
-    },
-    {
-      "name": "semantic_graph_calibrated"
-    },
-    {
-      "name": "ablation_no_rules"
-    },
-    {
-      "name": "ablation_no_retrieval"
-    },
-    {
-      "name": "ablation_no_llm"
-    },
-    {
-      "name": "agentic_interpreter"
-    }
+    {"name": "full_framework", "label": "CRASM+LLM"},
+    {"name": "agentic_interpreter", "label": "CRASM"},
+    {"name": "ablation_no_llm", "label": "CRASM w/o Role Interpreter"},
+    {"name": "ablation_no_rules", "label": "CRASM w/o Rules"},
+    {"name": "ablation_no_retrieval", "label": "CRASM w/o Retrieval"},
+    {"name": "llm_only", "label": "LLM-only"},
+    {"name": "rag_only", "label": "RAG-only"},
+    {"name": "embedding_similarity", "label": "Embedding Similarity"},
+    {"name": "semantic_graph_calibrated", "label": "Semantic Graph Calibrated"},
+    {"name": "rule_based_only", "label": "Rules-only"}
   ]
 }
