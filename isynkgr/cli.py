@@ -8,20 +8,27 @@ from pathlib import Path
 from isynkgr.pipeline.adaptive_candidate_ranker import TranslatorConfig
 from isynkgr.translator import Translator
 
-# CRASM names are the public interface. Historical/internal names remain accepted
-# for reproducibility of older scripts and published artifacts.
-MODES: tuple[str, ...] = (
+PUBLIC_MODES: tuple[str, ...] = (
     "crasm",
-    "crasm_llm",
+    "crasm_gate",
     "llm_only",
     "rag_only",
     "rule_only",
     "embedding_only",
     "semantic_graph_calibrated",
+)
+
+# Kept for exact reproduction of historical scripts/artifacts. New commands should
+# use ``crasm`` and ``crasm_gate`` rather than implementation strategy names.
+LEGACY_MODES: tuple[str, ...] = (
+    "crasm_llm",
+    "crasm+llm",
     "adaptive_candidate_ranker",
     "agentic_interpreter",
     "graph_only",
 )
+
+MODES: tuple[str, ...] = (*PUBLIC_MODES, *LEGACY_MODES)
 
 
 def _load_candidate_file(path: str | None) -> list[str]:
@@ -50,8 +57,8 @@ def build_translate_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(
         prog="crasm-translate",
         description=(
-            "Translate one industrial source artifact with CRASM "
-            "(Constraint- and Role-Aware Semantic Mapping)."
+            "Cross-standard semantic mapping with CRASM (deterministic) or "
+            "CRASM-Gate (selectively model-assisted)."
         ),
     )
     parser.add_argument("source_standard", help="Source standard, e.g. opcua or aas")
@@ -62,8 +69,9 @@ def build_translate_parser() -> argparse.ArgumentParser:
         default="crasm",
         choices=MODES,
         help=(
-            "Translation strategy. 'crasm' is deterministic; 'crasm_llm' adds the "
-            "selectively gated LLM path. LLM-enabled modes require a reachable Ollama endpoint."
+            "Translation strategy. 'crasm' is the deterministic proposed method; "
+            "'crasm_gate' is the complete gated model-assisted framework. "
+            "LLM-enabled modes require a reachable Ollama endpoint."
         ),
     )
     parser.add_argument(
@@ -76,7 +84,7 @@ def build_translate_parser() -> argparse.ArgumentParser:
         "--candidate-file",
         help="File containing target paths, one per line or JSONL objects with target_path/path.",
     )
-    parser.add_argument("--model", default="gemma4:e2b", help="Ollama model name for LLM-enabled modes")
+    parser.add_argument("--model", default="gemma4:e2b", help="Ollama model name for model-assisted modes")
     parser.add_argument("--seed", type=int, default=42)
     parser.add_argument("--output", help="Write JSON result to this file instead of stdout")
     parser.add_argument("--compact", action="store_true", help="Emit compact JSON")
