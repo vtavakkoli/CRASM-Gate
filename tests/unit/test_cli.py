@@ -35,11 +35,17 @@ def test_candidate_file_missing_path_is_explicit(tmp_path: Path) -> None:
         _load_candidate_file(str(tmp_path / "missing.txt"))
 
 
-def test_translate_parser_has_delivery_defaults() -> None:
+def test_translate_parser_has_crasm_delivery_defaults() -> None:
     parser = build_translate_parser()
     args = parser.parse_args(["opcua", "aas", "source.xml"])
 
-    assert args.mode == "adaptive_candidate_ranker"
+    assert args.mode == "crasm"
     assert args.seed == 42
     assert args.model == "gemma4:e2b"
     assert args.candidate == []
+
+
+def test_translate_parser_accepts_crasm_gate() -> None:
+    parser = build_translate_parser()
+    args = parser.parse_args(["opcua", "aas", "source.xml", "--mode", "crasm_gate"])
+    assert args.mode == "crasm_gate"
