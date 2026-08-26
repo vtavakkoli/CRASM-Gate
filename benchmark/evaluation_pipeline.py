@@ -10,6 +10,8 @@ from dataclasses import asdict, dataclass
 from datetime import datetime, timezone
 from pathlib import Path
 
+from benchmark.scenarios import scenario_label
+
 
 @dataclass(frozen=True)
 class EvaluationConfig:
@@ -164,6 +166,13 @@ def _real_world_manifest() -> dict:
     return data if isinstance(data, dict) else {}
 
 
+def _safe_scenario_label(variant: str) -> str:
+    try:
+        return scenario_label(variant)
+    except ValueError:
+        return variant
+
+
 def _write_report(output_dir: Path, config: EvaluationConfig, stages: list[StageResult]) -> None:
     required = [stage for stage in stages if stage.status != "skipped"]
     failed = [stage for stage in required if stage.status == "failed"]
@@ -191,9 +200,12 @@ def _write_report(output_dir: Path, config: EvaluationConfig, stages: list[Stage
         latency = item.get("latency_s", {})
         low, high = f1.get("lower"), f1.get("upper")
         ci = "n/a" if low is None or high is None else f"[{float(low):.4f}, {float(high):.4f}]"
+        internal_variant = str(item.get("variant", ""))
+        public_variant = str(item.get("variant_label") or _safe_scenario_label(internal_variant))
         metric_rows.append(
             "<tr>"
-            f"<td>{html.escape(str(item.get('variant', '')))}</td>"
+            f"<td>{html.escape(public_variant)}</td>"
+            f"<td><code>{html.escape(internal_variant)}</code></td>"
             f"<td>{html.escape(str(item.get('replicates', '')))}</td>"
             f"<td>{float(f1.get('mean', 0.0)):.4f}</td>"
             f"<td>{html.escape(ci)}</td>"
@@ -203,13 +215,13 @@ def _write_report(output_dir: Path, config: EvaluationConfig, stages: list[Stage
         )
 
     stage_html = "".join(stage_rows)
-    metric_html = "".join(metric_rows) or '<tr><td colspan="6">No aggregate benchmark summary available.</td></tr>'
+    metric_html = "".join(metric_rows) or '<tr><td colspan="7">No aggregate benchmark summary available.</td></tr>'
     report = f"""<!doctype html>
 <html lang="en">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Agentic-ISynKGR Complete Evaluation</title>
+<title>CRASM / CRASM-Gate Evaluation</title>
 <style>
 body {{ font-family: system-ui, sans-serif; margin: 2rem auto; max-width: 1180px; padding: 0 1rem; line-height: 1.5; }}
 h1, h2 {{ margin-top: 1.6rem; }}
@@ -222,17 +234,18 @@ th {{ background: #f6f8fa; }}
 </style>
 </head>
 <body>
-<h1>Agentic-ISynKGR complete evaluation</h1>
+<h1>CRASM / CRASM-Gate complete evaluation</h1>
 <p class="status">Overall automated status: {overall}</p>
 <p>Mode: <strong>{html.escape(config.mode)}</strong> · Replicates: <strong>{config.replicates}</strong> · Master seed: <strong>{config.master_seed}</strong> · Model: <strong>{html.escape(config.model_name)}</strong></p>
+<p><strong>CRASM</strong> is the deterministic proposed method. <strong>CRASM-Gate</strong> is the complete selectively model-assisted framework built on CRASM.</p>
 <h2>Pipeline stages</h2>
 <table><thead><tr><th>Stage</th><th>Status</th><th>Seconds</th><th>Command</th><th>Note</th></tr></thead><tbody>{stage_html}</tbody></table>
 <h2>Independent-replicate benchmark</h2>
-<table><thead><tr><th>Variant</th><th>Replicates</th><th>F1 mean</th><th>95% CI</th><th>Validity</th><th>Latency/sample (s)</th></tr></thead><tbody>{metric_html}</tbody></table>
+<table><thead><tr><th>Method</th><th>Internal ID</th><th>Replicates</th><th>F1 mean</th><th>95% CI</th><th>Validity</th><th>Latency/sample (s)</th></tr></thead><tbody>{metric_html}</tbody></table>
 <h2>Official-source preparation</h2>
 <p>OPC UA nodes: <strong>{html.escape(str(real_world.get('opcua_nodes', 'n/a')))}</strong> · AAS elements: <strong>{html.escape(str(real_world.get('aas_elements', 'n/a')))}</strong> · Annotation tasks: <strong>{html.escape(str(real_world.get('annotation_tasks', 'n/a')))}</strong></p>
 <h2>Scientific boundary</h2>
-<p>The Docker evaluation automates tests, package build, LLM preflight, official-source ingestion, leakage-resistant template splitting, optional AML/LogMap execution, and the independent-replicate benchmark. It does not manufacture expert gold. Real-world accuracy/F1 remains blocked until the annotation queue is independently reviewed and frozen.</p>
+<p>The Docker evaluation automates tests, package build, model preflight, official-source ingestion, leakage-resistant template splitting, optional AML/LogMap execution, and the independent-replicate benchmark. It does not manufacture expert gold. Real-world accuracy/F1 remains blocked until the annotation queue is independently reviewed and frozen.</p>
 <p class="small">Machine-readable details: <code>manifest.json</code>. Per-stage console logs: <code>logs/</code>.</p>
 </body></html>
 """
@@ -240,13 +253,15 @@ th {{ background: #f6f8fa; }}
     _write_json(
         output_dir / "manifest.json",
         {
-            "evaluation": "complete-evaluation-v1",
+            "evaluation": "crasm-complete-evaluation-v2",
             "overall_status": overall.lower(),
             "config": asdict(config),
+            "methods": {
+                "deterministic": "CRASM",
+                "model_assisted": "CRASM-Gate",
+            },
             "stages": [asdict(stage) for stage in stages],
-            "research_summary_path": str(
-                Path("artifacts") / "research" / config.batch_id / "summary.json"
-            ),
+            "research_summary_path": str(Path("artifacts") / "research" / config.batch_id / "summary.json"),
             "real_world_manifest_path": "artifacts/real_world/official_pinned/manifest.json",
             "report": str(output_dir / "REPORT.html"),
         },
@@ -297,7 +312,7 @@ def run_complete_evaluation(config: EvaluationConfig) -> int:
 
     if config.mode != "smoke":
         if not required(
-            "llm_preflight",
+            "model_preflight",
             [
                 sys.executable,
                 "-m",
@@ -312,8 +327,8 @@ def run_complete_evaluation(config: EvaluationConfig) -> int:
     else:
         stages.append(
             _skipped(
-                "llm_preflight",
-                "smoke mode uses the benchmark fast profile and does not require the external LLM",
+                "model_preflight",
+                "smoke mode uses the benchmark fast profile and does not require the external model",
             )
         )
         _write_report(output_dir, config, stages)
@@ -383,7 +398,7 @@ def run_complete_evaluation(config: EvaluationConfig) -> int:
             _skipped(
                 "real_world_accuracy",
                 (
-                    f"expert gold found at {gold}; scoring Agentic-ISynKGR on official-source records "
+                    f"expert gold found at {gold}; scoring CRASM/CRASM-Gate on official-source records "
                     "still requires a dedicated real-world prediction runner"
                 ),
             )
