@@ -2,9 +2,9 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 
-# Internal scenario IDs are intentionally kept stable because historical benchmark
-# artifacts, result directories, and paper snapshots use these names.  CRASM is the
-# public/scientific naming introduced on top of those stable IDs.
+# Historical/internal scenario IDs remain stable because frozen benchmark artifacts,
+# result directories, and earlier paper snapshots use these identifiers.  New code,
+# documentation, CLIs, reports, and paper tables should use the public CRASM names.
 CANONICAL_SCENARIOS: tuple[str, ...] = (
     "full_framework",
     "rule_based_only",
@@ -19,7 +19,7 @@ CANONICAL_SCENARIOS: tuple[str, ...] = (
 )
 
 SCENARIO_LABELS: dict[str, str] = {
-    "full_framework": "CRASM+LLM",
+    "full_framework": "CRASM-Gate",
     "agentic_interpreter": "CRASM",
     "ablation_no_rules": "CRASM w/o Rules",
     "ablation_no_retrieval": "CRASM w/o Retrieval",
@@ -31,18 +31,23 @@ SCENARIO_LABELS: dict[str, str] = {
     "rule_based_only": "Rules-only",
 }
 
-# Public names accepted by the single-scenario runner.  They resolve to the stable
-# internal IDs above so old artifacts remain reproducible.
+# Publication-facing names.  CRASM is the deterministic proposed method;
+# CRASM-Gate is the complete framework that invokes a bounded LLM only when the
+# deterministic path is uncertain or its evidence sources disagree.
 PUBLIC_SCENARIO_ALIASES: dict[str, str] = {
-    "crasm_llm": "full_framework",
-    "crasm+llm": "full_framework",
+    "crasm_gate": "full_framework",
+    "crasm-gate": "full_framework",
     "crasm": "agentic_interpreter",
     "crasm_no_role": "ablation_no_llm",
     "crasm_no_rules": "ablation_no_rules",
     "crasm_no_retrieval": "ablation_no_retrieval",
 }
 
+# Old names remain accepted so historical scripts are reproducible, but they are
+# no longer the preferred scientific terminology.
 DEPRECATED_SCENARIO_ALIASES: dict[str, str] = {
+    "crasm_llm": "full_framework",
+    "crasm+llm": "full_framework",
     "baseline": "rule_based_only",
     "ablation_no_graphrag": "ablation_no_retrieval",
     "ablation_no_parallel": "rag_only",
@@ -154,20 +159,20 @@ SCENARIO_RUNTIME: dict[str, ScenarioRuntime] = {
 
 
 def scenario_label(name: str) -> str:
-    """Return the publication-facing label for an internal or public scenario name."""
+    """Return the publication-facing label for an internal, public, or legacy name."""
 
-    internal = PUBLIC_SCENARIO_ALIASES.get(str(name).strip(), str(name).strip())
-    internal = DEPRECATED_SCENARIO_ALIASES.get(internal, internal)
-    return SCENARIO_LABELS.get(internal, internal)
+    resolved, _ = resolve_scenario_name(name)
+    return SCENARIO_LABELS.get(resolved, resolved)
 
 
 def resolve_scenario_name(name: str) -> tuple[str, bool]:
-    lowered = str(name).strip()
+    """Resolve a scenario to its stable internal ID and deprecation status."""
+
+    lowered = str(name).strip().lower()
+    if lowered in PUBLIC_SCENARIO_ALIASES:
+        return PUBLIC_SCENARIO_ALIASES[lowered], False
     if lowered in SCENARIO_RUNTIME:
         return lowered, False
-    public = PUBLIC_SCENARIO_ALIASES.get(lowered)
-    if public:
-        return public, False
     mapped = DEPRECATED_SCENARIO_ALIASES.get(lowered)
     if mapped:
         return mapped, True
