@@ -13,7 +13,14 @@ from urllib.error import HTTPError
 from urllib.parse import urlparse
 
 from benchmark.evaluate import evaluate_run
-from benchmark.scenarios import CANONICAL_SCENARIOS, DEPRECATED_SCENARIO_ALIASES, SCENARIO_RUNTIME, resolve_scenario_name
+from benchmark.scenarios import (
+    CANONICAL_SCENARIOS,
+    DEPRECATED_SCENARIO_ALIASES,
+    PUBLIC_SCENARIO_ALIASES,
+    SCENARIO_RUNTIME,
+    resolve_scenario_name,
+    scenario_label,
+)
 from isynkgr.icr.mapping_schema import ingest_mapping_payload
 
 # Backward-compatible mapping used by validation utilities/tests that import SCENARIO_MODE.
@@ -99,13 +106,15 @@ def _cardinality_contract_for_sample(gt_row: dict) -> dict:
 
 
 def run_scenario(args: argparse.Namespace) -> int:
-    scenario, is_deprecated = resolve_scenario_name(args.scenario)
+    requested_scenario = args.scenario
+    scenario, is_deprecated = resolve_scenario_name(requested_scenario)
     if is_deprecated:
-        print(f"[DEPRECATION] Scenario '{args.scenario}' is deprecated; using '{scenario}'.", flush=True)
+        print(f"[DEPRECATION] Scenario '{requested_scenario}' is deprecated; using '{scenario}'.", flush=True)
 
     scenario_cfg = SCENARIO_RUNTIME[scenario]
     mode = scenario_cfg.mode
     component_flags = scenario_cfg.component_flags
+    public_label = scenario_label(scenario)
 
     out_dir = Path(args.out)
     out_dir.mkdir(parents=True, exist_ok=True)
@@ -117,7 +126,11 @@ def run_scenario(args: argparse.Namespace) -> int:
     gt_path = out_dir / "ground_truth.jsonl"
     dataset_root = _dataset_root()
     gt_source = dataset_root / "crosswalk" / "gt_mappings.jsonl"
-    gt_rows = [ingest_mapping_payload(json.loads(line), migrate_legacy=True).model_dump() for line in gt_source.read_text().splitlines() if line.strip()][:dataset_items]
+    gt_rows = [
+        ingest_mapping_payload(json.loads(line), migrate_legacy=True).model_dump()
+        for line in gt_source.read_text().splitlines()
+        if line.strip()
+    ][:dataset_items]
     gt_path.write_text("\n".join(json.dumps(r) for r in gt_rows) + "\n")
     dataset_rows = [
         {
@@ -143,6 +156,8 @@ def run_scenario(args: argparse.Namespace) -> int:
         "tier": args.tier,
         "item_count": dataset_items,
         "scenario": scenario,
+        "scenario_label": public_label,
+        "requested_scenario": requested_scenario,
         "mode": mode,
     }
     (logs_dir / "run.log").write_text(json.dumps(header) + "\n")
@@ -172,7 +187,13 @@ def run_scenario(args: argparse.Namespace) -> int:
     )
     Path(env["OUTPUT_DIR"]).mkdir(parents=True, exist_ok=True)
     with (logs_dir / "run.log").open("a") as fp:
-        proc = subprocess.Popen([sys.executable, "-u", "-m", "benchmark.run_sut"], env=env, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True)
+        proc = subprocess.Popen(
+            [sys.executable, "-u", "-m", "benchmark.run_sut"],
+            env=env,
+            stdout=subprocess.PIPE,
+            stderr=subprocess.STDOUT,
+            text=True,
+        )
         assert proc.stdout is not None
         for line in proc.stdout:
             print(line, end="", flush=True)
@@ -183,14 +204,31 @@ def run_scenario(args: argparse.Namespace) -> int:
         return rc
 
     metrics = evaluate_run(Path(env["OUTPUT_DIR"]))
-    metrics.update({"scenario": scenario, "model": args.model_name, "seed": args.seed, "tier": args.tier, "items": dataset_items})
+    metrics.update(
+        {
+            "scenario": scenario,
+            "scenario_label": public_label,
+            "model": args.model_name,
+            "seed": args.seed,
+            "tier": args.tier,
+            "items": dataset_items,
+        }
+    )
     (out_dir / "metrics.json").write_text(json.dumps(metrics, indent=2))
     return 0
 
 
 def main() -> int:
-    parser = argparse.ArgumentParser()
-    parser.add_argument("--scenario", required=True, choices=sorted(set(CANONICAL_SCENARIOS) | set(DEPRECATED_SCENARIO_ALIASES)))
+    parser = argparse.ArgumentParser(description="Run one CRASM benchmark scenario.")
+    parser.add_argument(
+        "--scenario",
+        required=True,
+        choices=sorted(
+            set(CANONICAL_SCENARIOS)
+            | set(PUBLIC_SCENARIO_ALIASES)
+            | set(DEPRECATED_SCENARIO_ALIASES)
+        ),
+    )
     parser.add_argument("--config", default="benchmark/config.json")
     parser.add_argument("--out", required=True)
     parser.add_argument("--ollama-host", default=os.getenv("OLLAMA_HOST", "http://host.docker.internal:11434"))
