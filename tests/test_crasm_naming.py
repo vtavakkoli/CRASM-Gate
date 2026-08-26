@@ -1,22 +1,36 @@
 from __future__ import annotations
 
 from benchmark.scenarios import COMPONENT_FLAGS, resolve_scenario_name, scenario_label
+from crasm import CRASM_GATE_MODE, CRASM_MODE, PUBLIC_MODES
 from isynkgr.pipeline.adaptive_candidate_ranker import TranslatorConfig
 from isynkgr.translator import Translator
 
 
 def test_public_crasm_scenario_names_resolve_to_stable_internal_ids():
     assert resolve_scenario_name("crasm") == ("agentic_interpreter", False)
-    assert resolve_scenario_name("crasm_llm") == ("full_framework", False)
+    assert resolve_scenario_name("crasm_gate") == ("full_framework", False)
+    assert resolve_scenario_name("crasm-gate") == ("full_framework", False)
     assert resolve_scenario_name("crasm_no_role") == ("ablation_no_llm", False)
     assert resolve_scenario_name("crasm_no_rules") == ("ablation_no_rules", False)
     assert resolve_scenario_name("crasm_no_retrieval") == ("ablation_no_retrieval", False)
 
 
-def test_publication_labels_use_crasm_terminology():
-    assert scenario_label("full_framework") == "CRASM+LLM"
+def test_old_crasm_llm_aliases_are_deprecated():
+    assert resolve_scenario_name("crasm_llm") == ("full_framework", True)
+    assert resolve_scenario_name("crasm+llm") == ("full_framework", True)
+
+
+def test_publication_labels_use_crasm_gate_terminology():
+    assert scenario_label("full_framework") == "CRASM-Gate"
+    assert scenario_label("crasm_gate") == "CRASM-Gate"
     assert scenario_label("agentic_interpreter") == "CRASM"
     assert scenario_label("ablation_no_llm") == "CRASM w/o Role Interpreter"
+
+
+def test_public_mode_constants_are_stable():
+    assert CRASM_MODE == "crasm"
+    assert CRASM_GATE_MODE == "crasm_gate"
+    assert PUBLIC_MODES == ("crasm", "crasm_gate")
 
 
 def test_clean_crasm_ablations_retain_role_interpreter():
@@ -51,9 +65,9 @@ def test_translator_exposes_crasm_as_deterministic_public_mode():
     assert resolved_cfg is cfg
 
 
-def test_translator_exposes_crasm_llm_with_interpreter_enabled():
+def test_translator_exposes_crasm_gate_with_interpreter_enabled():
     cfg = TranslatorConfig(component_flags={})
-    mode, resolved_cfg = Translator._resolve_mode("crasm_llm", cfg)
+    mode, resolved_cfg = Translator._resolve_mode("crasm_gate", cfg)
     assert mode == "adaptive_candidate_ranker"
     assert resolved_cfg.component_flags["agentic_interpreter"] is True
     assert resolved_cfg.component_flags["feedback_repair"] is True
