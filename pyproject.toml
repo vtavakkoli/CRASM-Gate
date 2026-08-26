@@ -4,8 +4,8 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "crasm-industrial-semantic-mapping"
-version = "0.2.0"
-description = "Constraint- and Role-Aware Semantic Mapping across heterogeneous industrial standards"
+version = "0.3.0"
+description = "CRASM deterministic semantic mapping with the CRASM-Gate selectively model-assisted framework"
 readme = "README.md"
 license = { file = "LICENSE" }
 requires-python = ">=3.10"
@@ -14,6 +14,8 @@ keywords = [
   "semantic mapping",
   "constraint-aware mapping",
   "role-aware reasoning",
+  "gated LLM",
+  "selective model assistance",
   "OPC UA",
   "Asset Administration Shell",
   "knowledge graphs",

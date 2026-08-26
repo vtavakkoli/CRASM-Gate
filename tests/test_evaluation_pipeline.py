@@ -71,8 +71,16 @@ def test_report_is_written_with_machine_readable_manifest(tmp_path: Path, monkey
 
     _write_report(output_dir, config, [stage])
 
-    assert (output_dir / "REPORT.html").exists()
+    report_text = (output_dir / "REPORT.html").read_text(encoding="utf-8")
+    assert "CRASM / CRASM-Gate complete evaluation" in report_text
+    assert "Agentic-ISynKGR" not in report_text
+
     manifest = json.loads((output_dir / "manifest.json").read_text(encoding="utf-8"))
     assert manifest["overall_status"] == "passed"
+    assert manifest["evaluation"] == "crasm-complete-evaluation-v2"
+    assert manifest["methods"] == {
+        "deterministic": "CRASM",
+        "model_assisted": "CRASM-Gate",
+    }
     assert manifest["config"]["replicates"] == 2
     assert manifest["stages"][0]["name"] == "tests"

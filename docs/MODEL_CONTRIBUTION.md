@@ -1,27 +1,29 @@
-# Model Contribution: Semantic Graph-Calibrated Ranker
+# Semantic Graph-Calibrated Comparison Model
+
+This document describes the `semantic_graph_calibrated` comparison configuration. It is **not** the primary CRASM contribution and should not be confused with CRASM-Gate.
 
 ## Problem
 
-Industrial cross-standard schema mapping often fails when labels are similar but semantically different, or when several target candidates are plausible. A high recall system can therefore create unsafe false-positive mappings.
+Industrial cross-standard schema mapping often fails when labels are similar but semantically different, or when several target candidates are plausible. A high-recall system can therefore create unsafe false-positive mappings.
 
-## Proposed model
+## Comparison model
 
-The `semantic_graph_calibrated` scenario introduces a calibrated ranker that combines:
+The `semantic_graph_calibrated` scenario uses a calibrated deterministic ranker combining:
 
-- semantic label normalization,
-- graph/context overlap,
-- parent-path evidence,
-- unit compatibility,
-- datatype compatibility,
-- rule support,
-- retrieval support,
-- signal-family matching,
-- ambiguity penalty,
+- semantic label normalization;
+- graph/context overlap;
+- parent-path evidence;
+- unit compatibility;
+- datatype compatibility;
+- rule support;
+- retrieval support;
+- signal-family matching;
+- ambiguity penalty;
 - confidence-margin rejection.
 
 ## Core intuition
 
-The model should only emit a mapping when there is enough multi-source evidence. Otherwise, it should return `no_match`.
+The ranker should only emit a mapping when there is enough multi-source evidence. Otherwise, it returns `no_match`.
 
 ```text
 score = f(label_semantics,
@@ -35,12 +37,11 @@ score = f(label_semantics,
 
 The final score is converted into a calibrated confidence and filtered by threshold and margin.
 
-## Expected improvement over baseline
+## Role in the CRASM paper
 
-Compared with a fixed-weight candidate ranker, this model is expected to improve:
+Use **Semantic Graph Calibrated** as a deterministic comparison model in benchmark tables. The proposed-method rows are:
 
-- robustness to noisy source labels,
-- rejection of duplicate/ambiguous target candidates,
-- no-match accuracy,
-- interpretability of ranking decisions,
-- safer industrial interoperability behavior.
+- **CRASM** — deterministic constraint- and role-aware method;
+- **CRASM-Gate** — complete selectively model-assisted framework.
+
+This separation keeps the paper's contribution hierarchy clear.

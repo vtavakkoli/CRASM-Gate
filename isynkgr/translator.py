@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import warnings
 from pathlib import Path
 from typing import Any
 
@@ -31,25 +32,31 @@ _STANDARD_ALIASES = {
     "iso15926": "iso15926",
 }
 
+# Public modes intentionally describe the scientific methods rather than their
+# historical implementation strategy IDs.
 _PUBLIC_MODE_ALIASES: dict[str, Mode] = {
-    # CRASM is the deterministic proposed method.
     "crasm": "agentic_interpreter",
-    # CRASM+LLM is the complete gated model-assisted framework.
-    "crasm_llm": "adaptive_candidate_ranker",
-    "crasm+llm": "adaptive_candidate_ranker",
+    "crasm_gate": "adaptive_candidate_ranker",
+    "crasm-gate": "adaptive_candidate_ranker",
+}
+
+_DEPRECATED_PUBLIC_MODE_ALIASES: dict[str, str] = {
+    "crasm_llm": "crasm_gate",
+    "crasm+llm": "crasm_gate",
 }
 
 
 class Translator:
-    """Public translation facade for CRASM.
+    """Public translation facade for CRASM and CRASM-Gate.
 
-    CRASM stands for Constraint- and Role-Aware Semantic Mapping.  The default
-    public mode is deterministic ``crasm``.  ``crasm_llm`` adds the selectively
-    gated, candidate-constrained LLM path while preserving the same deterministic
-    role interpretation and validation stack.
+    **CRASM** is the deterministic Constraint- and Role-Aware Semantic Mapping
+    method. **CRASM-Gate** is the complete model-assisted framework: it preserves
+    CRASM's deterministic retrieval, rules, role-aware interpretation, ranking,
+    repair, and validation path, and selectively invokes a bounded LLM only when
+    the deterministic evidence is uncertain or disagrees.
 
-    The historical ``isynkgr`` Python namespace and internal mode identifiers are
-    retained for backward compatibility with previously published artifacts.
+    Historical implementation identifiers remain accepted only to reproduce
+    previously published artifacts and scripts.
     """
 
     def __init__(
@@ -70,6 +77,12 @@ class Translator:
         """Return canonical standard identifiers accepted by CRASM."""
 
         return tuple(sorted(ADAPTERS))
+
+    @staticmethod
+    def supported_public_modes() -> tuple[str, ...]:
+        """Return the stable publication-facing method names."""
+
+        return ("crasm", "crasm_gate")
 
     @classmethod
     def normalize_standard(cls, standard: str) -> str:
@@ -108,21 +121,30 @@ class Translator:
     @classmethod
     def _resolve_mode(cls, mode: str, config: TranslatorConfig) -> tuple[Mode, TranslatorConfig]:
         requested = str(mode or "crasm").strip().lower()
+        replacement = _DEPRECATED_PUBLIC_MODE_ALIASES.get(requested)
+        if replacement:
+            warnings.warn(
+                f"Mode '{requested}' is deprecated; use '{replacement}' (CRASM-Gate).",
+                DeprecationWarning,
+                stacklevel=3,
+            )
+            requested = replacement
+
         internal_mode = _PUBLIC_MODE_ALIASES.get(requested)
         if internal_mode is None:
-            # Preserve the legacy/internal modes for reproducibility and advanced use.
+            # Preserve legacy/internal modes for exact historical reproducibility.
             internal_mode = requested  # type: ignore[assignment]
             return internal_mode, config
 
-        if requested in {"crasm_llm", "crasm+llm"}:
+        if requested in {"crasm_gate", "crasm-gate"}:
             flags = dict(config.component_flags or {})
             flags.setdefault("agentic_interpreter", True)
             flags.setdefault("feedback_repair", True)
             flags.setdefault("llm", True)
             return internal_mode, cls._config_with_flags(config, flags)
 
-        # ``agentic_interpreter`` is the historical internal identifier for the
-        # deterministic CRASM role-aware path and already enables the required flags.
+        # ``agentic_interpreter`` is the historical internal identifier for CRASM's
+        # deterministic role-aware path and already enables the required flags.
         return internal_mode, config
 
     def translate(
@@ -140,8 +162,9 @@ class Translator:
             source_standard: Source standard name or supported alias.
             target_standard: Target standard name or supported alias.
             source_artifact: Path, bytes, textual payload, or parsed dictionary.
-            mode: Public CRASM mode (``crasm`` or ``crasm_llm``) or a legacy
-                internal strategy identifier.
+            mode: ``crasm`` for the deterministic method or ``crasm_gate`` for
+                the gated model-assisted framework. Historical internal strategy
+                identifiers remain accepted for reproducibility.
             config: Optional per-call configuration override.
             target_candidates: Optional bounded target-candidate universe.
         """

@@ -24,7 +24,7 @@
     "realistic"
   ],
   "variants": [
-    {"name": "full_framework", "label": "CRASM+LLM"},
+    {"name": "full_framework", "label": "CRASM-Gate"},
     {"name": "agentic_interpreter", "label": "CRASM"},
     {"name": "ablation_no_llm", "label": "CRASM w/o Role Interpreter"},
     {"name": "ablation_no_rules", "label": "CRASM w/o Rules"},

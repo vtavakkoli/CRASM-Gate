@@ -9,12 +9,14 @@ WORKDIR /app
 RUN useradd --create-home --uid 10001 appuser
 
 COPY pyproject.toml README.md LICENSE ./
+COPY crasm ./crasm
 COPY isynkgr ./isynkgr
 
 RUN python -m pip install --no-cache-dir . \
+    && python -c "import crasm; assert crasm.CRASM_MODE == 'crasm'; assert crasm.CRASM_GATE_MODE == 'crasm_gate'" \
     && rm -rf /root/.cache/pip
 
 USER appuser
 
-ENTRYPOINT ["isynkgr-translate"]
+ENTRYPOINT ["crasm-translate"]
 CMD ["--help"]
