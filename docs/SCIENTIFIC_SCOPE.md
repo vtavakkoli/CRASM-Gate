@@ -1,6 +1,6 @@
 # Scientific Scope and Claim Boundaries
 
-This document defines exactly what Agentic-ISynKGR evaluates and what it does **not** claim. It is intentionally reviewer-facing.
+This document defines exactly what **CRASM (Constraint- and Role-Aware Semantic Mapping)** evaluates and what it does **not** claim. It is intentionally reviewer-facing.
 
 ## 1. Task definition
 
@@ -29,7 +29,7 @@ Candidate order is deterministically shuffled. If the reference candidate lands 
 
 The canonical full workflow writes `target_candidates.jsonl` explicitly for each pair. `ALLOW_TARGET_HINTS` is disabled by default in reported runs.
 
-## 3. Deterministic and predictive components
+## 3. CRASM components
 
 The implementation separates responsibilities:
 
@@ -40,25 +40,42 @@ The implementation separates responsibilities:
 | Candidate generation in benchmark harness | deterministic | controlled target set |
 | Retrieval | deterministic | bounded evidence/ranking |
 | Rule engine | deterministic | standard-specific constraints/support |
-| Semantic graph calibrator | deterministic | confidence-calibrated semantic features |
-| Agentic mapping interpreter | deterministic | destination/origin context and role interpretation |
-| LLM | predictive, gated | uncertainty/disagreement resolution among bounded candidates |
+| Semantic/context scoring | deterministic | combine lexical, datatype, unit, path, signal and instance evidence |
+| Role-aware mapping interpreter | deterministic | distinguish required destination context from source/origin context |
+| LLM | predictive, gated | optional uncertainty/disagreement resolution among bounded candidates |
 | Validation | deterministic | contract/path/type/unit/ambiguity checks |
 | Final selection | deterministic | valid mapping or `no_match` |
 
 The LLM is therefore not the owner of the mapping lifecycle and is not permitted to freely create new target paths.
 
-## 4. Meaning of the deterministic `agentic_interpreter`
+## 4. CRASM versus CRASM+LLM
 
-`agentic_interpreter` is the main scientific control for the question: **Does high benchmark performance require a generative LLM?**
+**CRASM** is the deterministic proposed method. It combines retrieval, rules, semantic/context ranking, role-aware destination/origin interpretation, ambiguity handling, feedback repair, and deterministic validation without generative-model calls.
 
-It uses no LLM call. It interprets explicit destination/origin context and combines this with signal family, datatype, unit, measurement role, retrieval, rules, ambiguity checks, and feedback repair.
+**CRASM+LLM** retains the same deterministic stack and adds a selectively gated, schema-constrained LLM path for uncertain or disagreeing cases.
 
-The current benchmark result is approximately 0.993 F1 for `agentic_interpreter` versus 0.994 for the full framework. This supports a narrower and more defensible conclusion: the difficult cases require a semantic interpretation mechanism and structural control, while a generative LLM is optional rather than universally required.
+The historical benchmark IDs are retained for artifact compatibility:
 
-`ablation_no_llm` is not the same control: by design it disables the LLM-related behavior **and** agentic interpretation/feedback repair.
+- `agentic_interpreter` = **CRASM**;
+- `full_framework` = **CRASM+LLM**.
 
-## 5. AAS ↔ OPC UA scope
+The naming change is deliberate: the system does not require an autonomous agent or an unconstrained generative controller. The central contribution is role-aware, constraint-validated semantic mapping.
+
+## 5. Ablation interpretation
+
+Ablations should remove one mechanism at a time.
+
+The current CRASM contract therefore uses:
+
+- **CRASM w/o Role Interpreter**: rules + retrieval, but no role-aware destination/origin interpretation and no feedback repair;
+- **CRASM w/o Rules**: retrieval + role interpreter, no rules, no LLM;
+- **CRASM w/o Retrieval**: rules + role interpreter, no retrieval, no LLM.
+
+The stable historical IDs remain `ablation_no_llm`, `ablation_no_rules`, and `ablation_no_retrieval`, respectively.
+
+This corrects a previous confound in which the no-rules and no-retrieval configurations did not explicitly retain the role interpreter. New ablation claims must therefore be generated from a fresh benchmark run rather than copied from the historical snapshot.
+
+## 6. AAS ↔ OPC UA scope
 
 AAS and OPC UA are generic information-modeling frameworks. The current benchmark checks mapping/path-level properties such as:
 
@@ -72,17 +89,17 @@ It does **not** yet synthesize and validate a complete executable AAS-to-OPC-UA 
 
 A future structural-transformation benchmark should instantiate target models and validate them against concrete OPC UA NodeSets and AAS templates.
 
-## 6. ISO 15926 scope
+## 7. ISO 15926 scope
 
 The repository adapter in `isynkgr/adapters/iso15926.py` is a lightweight JSON class/relation projection. It creates `ClassOfIndividual`-style canonical nodes and typed relations.
 
 It does **not** implement normative ingestion/conformance for ISO 15926-2, nor does it load/evaluate the ISO 15926-4 Reference Data Library. Results involving this adapter must therefore be described as **ISO 15926-style benchmark mappings**, not ISO 15926 conformance results.
 
-## 7. Meaning of validity = 1.000
+## 8. Meaning of validity = 1.000
 
 `validity_pass_rate` reports compliance with the validators implemented in this repository. It does not imply universal engineering adequacy, full standards conformance, or correctness for every industrial deployment.
 
-## 8. Data and external-validity limitations
+## 9. Data and external-validity limitations
 
 The current challenge set is controlled and synthetic/semi-synthetic. It is useful for component attribution and reproducibility, but real-world validation should add:
 
