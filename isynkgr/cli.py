@@ -18,8 +18,7 @@ PUBLIC_MODES: tuple[str, ...] = (
     "semantic_graph_calibrated",
 )
 
-# Kept for exact reproduction of historical scripts/artifacts. New commands should
-# use ``crasm`` and ``crasm_gate`` rather than implementation strategy names.
+# Retained only for exact reproduction of historical scripts and artifacts.
 LEGACY_MODES: tuple[str, ...] = (
     "crasm_llm",
     "crasm+llm",
@@ -117,20 +116,15 @@ def translate_cli(argv: Sequence[str] | None = None) -> int:
 
 
 def gen_samples_main() -> None:
-    # Imported lazily so installing the runtime translator does not load the
-    # research/benchmark stack unless this command is explicitly requested.
-    from isynkgr.evaluation.data_gen.generate_ground_truth import generate as gen_gt
-    from isynkgr.evaluation.data_gen.generate_samples import generate as gen_samples
-    from isynkgr.evaluation.data_gen.validate_data import main as validate
+    """Validate or regenerate the canonical benchmark dataset."""
+    from benchmark.validate_dataset import validate_or_generate
 
-    samples = Path("data/samples")
-    gt = Path("data/ground_truth")
-    gen_samples(samples, 100)
-    gen_gt(samples, gt)
-    validate(samples, gt)
+    counts = validate_or_generate(Path("datasets/v1"))
+    print(json.dumps(counts, indent=2, sort_keys=True))
 
 
-def run_bench_cli() -> None:
-    from isynkgr.evaluation.benchmark_runner import main as run_bench_main
+def run_bench_cli() -> int:
+    """Delegate the console entry point to the canonical scenario runner."""
+    from benchmark.run import main as run_benchmark
 
-    run_bench_main()
+    return run_benchmark()
