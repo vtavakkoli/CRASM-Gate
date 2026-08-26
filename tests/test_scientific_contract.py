@@ -1,7 +1,7 @@
 from __future__ import annotations
 
 from benchmark.full_workflow import _select_challenge_candidates
-from benchmark.scenarios import COMPONENT_FLAGS, SCENARIO_RUNTIME
+from benchmark.scenarios import COMPONENT_FLAGS, SCENARIO_RUNTIME, scenario_label
 
 
 def _record(*, index: int, target_id: str, signal: str = "temperature", difficulty: str = "hard", destination: str = "zoneaaa", origin: str = "zonebbb") -> dict:
@@ -18,24 +18,29 @@ def _record(*, index: int, target_id: str, signal: str = "temperature", difficul
     }
 
 
-def test_agentic_interpreter_is_no_llm_control() -> None:
+def test_crasm_is_deterministic_no_llm_control() -> None:
+    # Stable internal ID retained for artifact compatibility.
     flags = COMPONENT_FLAGS["agentic_interpreter"]
+    assert scenario_label("agentic_interpreter") == "CRASM"
     assert flags["llm"] is False
     assert flags["agentic_interpreter"] is True
     assert flags["feedback_repair"] is True
     assert SCENARIO_RUNTIME["agentic_interpreter"].mode == "agentic_interpreter"
 
 
-def test_no_llm_ablation_is_not_equivalent_to_agentic_interpreter() -> None:
+def test_crasm_without_role_interpreter_is_distinct_from_crasm() -> None:
+    # Stable historical ID `ablation_no_llm` now labels the no-role CRASM ablation.
     flags = COMPONENT_FLAGS["ablation_no_llm"]
+    assert scenario_label("ablation_no_llm") == "CRASM w/o Role Interpreter"
     assert flags["llm"] is False
     assert flags["agentic_interpreter"] is False
     assert flags["feedback_repair"] is False
 
 
-def test_full_framework_keeps_agentic_interpretation_and_optional_llm() -> None:
+def test_crasm_llm_keeps_role_interpretation_and_gated_llm() -> None:
     flags = COMPONENT_FLAGS["full_framework"]
-    # `llm` is intentionally omitted here and inherits the adaptive pipeline default (enabled/gated).
+    assert scenario_label("full_framework") == "CRASM+LLM"
+    assert flags["llm"] is True
     assert flags["agentic_interpreter"] is True
     assert flags["feedback_repair"] is True
 
