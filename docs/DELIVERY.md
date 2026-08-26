@@ -1,6 +1,6 @@
 # CRASM Delivery and Operations Guide
 
-This guide describes the supported delivery surface of **CRASM — Constraint- and Role-Aware Semantic Mapping**. The scientific benchmark and experiment harness remain available under `benchmark/`, `datasets/`, and the research tests.
+This guide describes the supported delivery surface of **CRASM** and **CRASM-Gate**. The scientific benchmark and experiment harness remain available under `benchmark/`, `datasets/`, and the research tests.
 
 ## 1. Runtime installation
 
@@ -21,30 +21,45 @@ pip install -e ".[dev]"
 
 ## 2. Public Python API
 
-New code should use the CRASM facade:
+New code should use the `crasm` facade and stable mode constants:
 
 ```python
-from crasm import Translator, TranslatorConfig
+from crasm import CRASM_GATE_MODE, CRASM_MODE, Translator, TranslatorConfig
 
 translator = Translator(TranslatorConfig(seed=42))
+
+# Deterministic proposed method.
 result = translator.translate(
     "opcua",
     "aas",
     "datasets/v1/opcua/synthetic/opcua_000.xml",
-    mode="crasm",
+    mode=CRASM_MODE,
     target_candidates=[
         "aas://asset-a/submodel/default/element/temperature",
         "aas://asset-a/submodel/default/element/pressure",
     ],
 )
-print(result.model_dump_json(indent=2))
+
+# Complete selectively model-assisted framework.
+gated_result = translator.translate(
+    "opcua",
+    "aas",
+    "datasets/v1/opcua/synthetic/opcua_000.xml",
+    mode=CRASM_GATE_MODE,
+    target_candidates=[
+        "aas://asset-a/submodel/default/element/temperature",
+        "aas://asset-a/submodel/default/element/pressure",
+    ],
+)
 ```
 
-Use `mode="crasm_llm"` for CRASM+LLM. The public facade normalizes common names such as `OPC UA`, `IEC 61499`, `IEEE 1451`, and `ISO 15926` to the canonical internal identifiers.
+The public facade normalizes common standard names such as `OPC UA`, `IEC 61499`, `IEEE 1451`, and `ISO 15926` to canonical internal identifiers.
 
-The historical `isynkgr` import namespace remains supported for compatibility with existing scripts and frozen research artifacts.
+The historical `isynkgr` import namespace remains supported only for compatibility with existing scripts and frozen research artifacts.
 
 ## 3. Command-line interface
+
+Deterministic CRASM:
 
 ```bash
 crasm-translate opcua aas datasets/v1/opcua/synthetic/opcua_000.xml \
@@ -53,15 +68,39 @@ crasm-translate opcua aas datasets/v1/opcua/synthetic/opcua_000.xml \
   --output result.json
 ```
 
+CRASM-Gate:
+
+```bash
+crasm-translate opcua aas datasets/v1/opcua/synthetic/opcua_000.xml \
+  --mode crasm_gate \
+  --candidate-file candidates.jsonl \
+  --model gemma4:e2b \
+  --output result.json
+```
+
 Candidate files may contain either one target path per line or JSONL objects with a `target_path` or `path` field.
 
 Use `crasm-translate --help` for the complete CLI contract. Legacy `isynkgr-*` commands remain installed as compatibility aliases.
 
-## 4. CRASM and LLM-enabled modes
+## 4. Execution modes
 
-`crasm` is the deterministic proposed method and does not require a generative LLM. `crasm_llm` adds a selectively gated, schema-constrained LLM path while retaining the same deterministic role interpretation and validation stack.
+### CRASM
 
-Before production use, pin the selected model and runtime configuration, verify endpoint connectivity, and capture the model name, seed, and component flags in deployment configuration.
+`crasm` is deterministic and does not require a generative model endpoint.
+
+### CRASM-Gate
+
+`crasm_gate` retains the deterministic CRASM path and enables selective, candidate-constrained model assistance. A model call is made only when the confidence/disagreement gate requests escalation. The result still passes deterministic validation.
+
+Before operational use of CRASM-Gate:
+
+1. pin the selected model and runtime version;
+2. verify endpoint connectivity;
+3. capture model name, seed, thresholds, and component flags;
+4. record model invocation rate and latency;
+5. test behavior when the model endpoint is unavailable or returns unusable output.
+
+The old modes `crasm_llm` and `crasm+llm` are deprecated aliases for `crasm_gate`.
 
 ## 5. Quality gates
 
@@ -79,7 +118,7 @@ Scientific-contract check:
 make research-test
 ```
 
-Full repository tests remain available with:
+Full repository tests:
 
 ```bash
 make test
@@ -97,20 +136,25 @@ make benchmark-small
 make benchmark-full
 ```
 
-The scenario service defaults to CRASM. Override it with `CRASM_SCENARIO=crasm_llm` or another supported public scenario alias.
+The single-scenario Docker service defaults to CRASM. Override it with:
+
+```bash
+CRASM_SCENARIO=crasm_gate docker compose --profile scenario up --build run-scenario
+```
 
 ## 7. Release checklist
 
 Before tagging a delivery release:
 
 1. run `make check`;
-2. confirm both GitHub Actions workflows are green;
+2. confirm GitHub Actions workflows are green;
 3. verify `crasm-translate --help` from a clean virtual environment;
-4. verify the legacy `isynkgr-translate --help` alias if backward compatibility is part of the release;
-5. run one deterministic CRASM translation smoke test;
-6. if CRASM+LLM is shipped, verify the pinned Ollama model and endpoint configuration;
+4. run one deterministic CRASM translation smoke test;
+5. run one CRASM-Gate smoke test against the pinned model endpoint;
+6. verify the legacy `isynkgr-translate --help` alias if compatibility is part of the release;
 7. review `docs/SCIENTIFIC_SCOPE.md` so release notes do not overstate standards conformance;
-8. build the source/wheel artifacts with `python -m build`.
+8. review `docs/NOMENCLATURE.md` so public naming is consistent;
+9. build the source/wheel artifacts with `python -m build`.
 
 ## 8. Stability boundary
 
@@ -118,8 +162,10 @@ The preferred public delivery surface is:
 
 - `crasm.Translator`;
 - `crasm.TranslatorConfig`;
+- `crasm.CRASM_MODE`;
+- `crasm.CRASM_GATE_MODE`;
 - `crasm-translate`;
 - `crasm-benchmark`;
 - canonical mapping/result contracts returned by the translator.
 
-The `isynkgr` namespace and `isynkgr-*` commands are compatibility surfaces. Modules under `benchmark/` and experiment-specific helpers are research interfaces and may evolve independently of the public runtime API.
+The `isynkgr` namespace, historical strategy identifiers, and `isynkgr-*` commands are compatibility surfaces. Modules under `benchmark/` and experiment-specific helpers are research interfaces and may evolve independently of the public runtime API.
