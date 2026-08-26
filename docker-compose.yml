@@ -69,13 +69,14 @@ services:
       SEED: ${SEED:-42}
       MAX_ITEMS: ${MAX_ITEMS:-240}
       TIER: ${TIER:-canonical}
+      CRASM_SCENARIO: ${CRASM_SCENARIO:-crasm}
     extra_hosts:
       - "host.docker.internal:host-gateway"
     command:
       [
         "bash",
         "-lc",
-        "set -o pipefail; python -u -m benchmark.run --scenario full_framework --out results/full_framework | tee results/full_framework/run_scenario.log",
+        "set -o pipefail; python -u -m benchmark.run --scenario $${CRASM_SCENARIO} --out results/$${CRASM_SCENARIO} | tee results/$${CRASM_SCENARIO}/run_scenario.log",
       ]
     volumes:
       - ./:/app
@@ -88,7 +89,9 @@ services:
     build:
       context: .
       dockerfile: docker/sut/rule_only/Dockerfile
-    command: ["python", "-u", "-c", "from pathlib import Path; import json; from benchmark.evaluate import evaluate_run; print(json.dumps(evaluate_run(Path('results/full_framework/predictions')), indent=2))"]
+    environment:
+      CRASM_SCENARIO: ${CRASM_SCENARIO:-crasm}
+    command: ["python", "-u", "-c", "from pathlib import Path; import json, os; from benchmark.evaluate import evaluate_run; scenario=os.getenv('CRASM_SCENARIO','crasm'); print(json.dumps(evaluate_run(Path('results') / scenario / 'predictions'), indent=2))"]
     volumes:
       - ./:/app
 
