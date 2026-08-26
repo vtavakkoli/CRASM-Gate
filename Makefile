@@ -14,10 +14,10 @@ build:
 	python -m build
 
 lint:
-	ruff check isynkgr benchmark tests
+	ruff check crasm isynkgr benchmark tests
 
 lint-delivery:
-	ruff check isynkgr/translator.py isynkgr/cli.py isynkgr/__main__.py tests/unit
+	ruff check crasm isynkgr/translator.py isynkgr/cli.py isynkgr/__main__.py tests/unit tests/test_crasm_naming.py
 
 unit-test:
 	PYTHONPATH=. pytest -q tests/unit
@@ -32,7 +32,8 @@ research-test:
 		tests/test_external_matchers.py \
 		tests/test_external_baseline_evaluation.py \
 		tests/test_evaluation_pipeline.py \
-		tests/test_evaluation_container_contract.py
+		tests/test_evaluation_container_contract.py \
+		tests/test_crasm_naming.py
 
 test:
 	PYTHONPATH=. pytest -q
