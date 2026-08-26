@@ -3,19 +3,20 @@ requires = ["setuptools>=69", "wheel"]
 build-backend = "setuptools.build_meta"
 
 [project]
-name = "sgc-isynkgr"
-version = "0.1.0"
-description = "Constraint-aware agentic semantic integration across industrial standards"
+name = "crasm-industrial-semantic-mapping"
+version = "0.2.0"
+description = "Constraint- and Role-Aware Semantic Mapping across heterogeneous industrial standards"
 readme = "README.md"
 license = { file = "LICENSE" }
 requires-python = ">=3.10"
 keywords = [
   "industrial interoperability",
   "semantic mapping",
+  "constraint-aware mapping",
+  "role-aware reasoning",
   "OPC UA",
   "Asset Administration Shell",
   "knowledge graphs",
-  "agentic AI",
 ]
 classifiers = [
   "Development Status :: 3 - Alpha",
@@ -45,19 +46,23 @@ dev = [
 ]
 
 [project.scripts]
+crasm-translate = "crasm.cli:translate_cli"
+crasm-benchmark = "crasm.cli:run_bench_cli"
+crasm-gen-samples = "crasm.cli:gen_samples_main"
+# Legacy command aliases are retained for compatibility with existing scripts.
 isynkgr-translate = "isynkgr.cli:translate_cli"
 isynkgr-benchmark = "isynkgr.cli:run_bench_cli"
 isynkgr-gen-samples = "isynkgr.cli:gen_samples_main"
 
 [project.urls]
-Repository = "https://github.com/vtavakkoli/Agentic-ISynKGR"
-Issues = "https://github.com/vtavakkoli/Agentic-ISynKGR/issues"
+Repository = "https://github.com/vtavakkoli/CRASM"
+Issues = "https://github.com/vtavakkoli/CRASM/issues"
 
 [tool.setuptools]
 include-package-data = true
 
 [tool.setuptools.packages.find]
-include = ["isynkgr*", "benchmark*"]
+include = ["crasm*", "isynkgr*", "benchmark*"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]
