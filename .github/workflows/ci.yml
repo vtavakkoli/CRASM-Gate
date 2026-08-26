@@ -6,6 +6,7 @@ on:
     branches:
       - main
       - "agent/**"
+      - "refactor/**"
 
 jobs:
   delivery-quality:
@@ -34,8 +35,11 @@ jobs:
       - name: Build Python distribution
         run: python -m build
 
-      - name: Smoke-test installed CLI
+      - name: Smoke-test CRASM CLI
+        run: crasm-translate --help
+
+      - name: Smoke-test legacy CLI alias
         run: isynkgr-translate --help
 
       - name: Build runtime container
-        run: docker build -f docker/runtime/Dockerfile -t agentic-isynkgr:ci .
+        run: docker build -f docker/runtime/Dockerfile -t crasm:ci .
