@@ -11,6 +11,7 @@ from typing import Iterator
 from benchmark import full_workflow as workflow
 from benchmark.research.seeding import SeedBundle, fingerprint_files, make_seed_plan
 from benchmark.research.statistics import mean_ci
+from benchmark.scenarios import scenario_label
 
 _ENV_KEYS = ("BENCHMARK_SEEDS", "PROFILE", "RUN_ID", "MAX_ITEMS")
 _HARD_NEGATIVE_PREFIXES = ("easy:", "same:", "dtype:", "other:")
@@ -18,7 +19,7 @@ _HARD_NEGATIVE_PREFIXES = ("easy:", "same:", "dtype:", "other:")
 
 @contextmanager
 def _replicate_environment(bundle: SeedBundle, run_id: str, profile: str, max_items: int | None) -> Iterator[None]:
-    """Apply one independent generation/hard-negative/LLM seed bundle.
+    """Apply one independent generation/hard-negative/model seed bundle.
 
     The historical generator derives candidate shuffles from stable strings. For
     research replicates we salt every shuffle with the generation stream and
@@ -65,11 +66,19 @@ def _dataset_fingerprint(run_dir: Path) -> str:
     return fingerprint_files(paths) if paths else ""
 
 
+def _safe_scenario_label(variant: str) -> str:
+    try:
+        return scenario_label(variant)
+    except ValueError:
+        return variant
+
+
 def _replicate_rows(run_dir: Path, bundle: SeedBundle, run_id: str) -> list[dict]:
     metrics_path = run_dir / "metrics.json"
     metrics = json.loads(metrics_path.read_text(encoding="utf-8"))
     rows: list[dict] = []
     for metric in metrics:
+        variant = str(metric.get("baseline", ""))
         rows.append(
             {
                 "replicate": bundle.replicate,
@@ -79,7 +88,8 @@ def _replicate_rows(run_dir: Path, bundle: SeedBundle, run_id: str) -> list[dict
                 "llm_seed": bundle.llm_seed,
                 "split_seed": bundle.split_seed,
                 "pair": metric.get("pair", ""),
-                "variant": metric.get("baseline", ""),
+                "variant": variant,
+                "variant_label": _safe_scenario_label(variant),
                 "f1": float(metric.get("f1", 0.0)),
                 "precision": float(metric.get("precision", 0.0)),
                 "recall": float(metric.get("recall", 0.0)),
@@ -113,7 +123,11 @@ def _aggregate_replicates(rows: list[dict]) -> list[dict]:
 
     summaries: list[dict] = []
     for variant, records in sorted(replicate_means.items()):
-        summary: dict = {"variant": variant, "replicates": len(records)}
+        summary: dict = {
+            "variant": variant,
+            "variant_label": _safe_scenario_label(variant),
+            "replicates": len(records),
+        }
         for metric in ("f1", "precision", "recall", "validity_rate", "latency_s"):
             summary[metric] = mean_ci(record[metric] for record in records).to_dict()
         summaries.append(summary)
@@ -132,13 +146,23 @@ def _write_outputs(batch_dir: Path, rows: list[dict], summaries: list[dict], man
             writer.writerows(rows)
 
     with (batch_dir / "summary.csv").open("w", newline="", encoding="utf-8") as handle:
-        fieldnames = ["variant", "replicates", "f1_mean", "f1_ci95_low", "f1_ci95_high", "validity_mean", "latency_mean_s"]
+        fieldnames = [
+            "variant",
+            "variant_label",
+            "replicates",
+            "f1_mean",
+            "f1_ci95_low",
+            "f1_ci95_high",
+            "validity_mean",
+            "latency_mean_s",
+        ]
         writer = csv.DictWriter(handle, fieldnames=fieldnames)
         writer.writeheader()
         for item in summaries:
             writer.writerow(
                 {
                     "variant": item["variant"],
+                    "variant_label": item["variant_label"],
                     "replicates": item["replicates"],
                     "f1_mean": item["f1"]["mean"],
                     "f1_ci95_low": item["f1"]["lower"],
@@ -149,25 +173,32 @@ def _write_outputs(batch_dir: Path, rows: list[dict], summaries: list[dict], man
             )
 
     lines = [
-        "# Independent-replicate benchmark summary",
+        "# CRASM independent-replicate benchmark summary",
         "",
         "Confidence intervals are two-sided 95% Student-t intervals over independent benchmark-replicate means.",
         "Rows/samples inside one generated benchmark are not treated as independent replicates.",
         "",
-        "| Variant | Replicates | F1 mean | 95% CI | Validity | Mean latency (s) |",
-        "|---|---:|---:|---:|---:|---:|",
+        "| Method | Internal ID | Replicates | F1 mean | 95% CI | Validity | Mean latency (s) |",
+        "|---|---|---:|---:|---:|---:|---:|",
     ]
     for item in summaries:
         f1 = item["f1"]
         interval = "n/a" if f1["lower"] is None else f"[{f1['lower']:.4f}, {f1['upper']:.4f}]"
         lines.append(
-            f"| {item['variant']} | {item['replicates']} | {f1['mean']:.4f} | {interval} | "
-            f"{item['validity_rate']['mean']:.4f} | {item['latency_s']['mean']:.4f} |"
+            f"| {item['variant_label']} | `{item['variant']}` | {item['replicates']} | {f1['mean']:.4f} | "
+            f"{interval} | {item['validity_rate']['mean']:.4f} | {item['latency_s']['mean']:.4f} |"
         )
     (batch_dir / "REPORT.md").write_text("\n".join(lines) + "\n", encoding="utf-8")
 
 
-def run_replicates(replicates: int, master_seed: int, profile: str, publication: bool, batch_id: str, max_items: int | None) -> int:
+def run_replicates(
+    replicates: int,
+    master_seed: int,
+    profile: str,
+    publication: bool,
+    batch_id: str,
+    max_items: int | None,
+) -> int:
     if publication and not 20 <= replicates <= 30:
         raise ValueError("publication mode requires 20-30 independent replicates")
 
@@ -175,7 +206,7 @@ def run_replicates(replicates: int, master_seed: int, profile: str, publication:
     batch_dir = Path("artifacts") / "research" / batch_id
     all_rows: list[dict] = []
     manifest = {
-        "protocol": "independent-benchmark-generations-v1",
+        "protocol": "crasm-independent-benchmark-generations-v2",
         "master_seed": master_seed,
         "replicates_requested": replicates,
         "profile": profile or "canonical",
@@ -184,6 +215,10 @@ def run_replicates(replicates: int, master_seed: int, profile: str, publication:
         "runs": [],
         "statistical_unit": "independently generated benchmark replicate",
         "confidence_interval": "two-sided 95% Student-t over replicate-level means",
+        "method_names": {
+            "deterministic": "CRASM",
+            "model_assisted": "CRASM-Gate",
+        },
     }
 
     failures = 0
@@ -211,8 +246,15 @@ def run_replicates(replicates: int, master_seed: int, profile: str, publication:
 
 
 def main() -> int:
-    parser = argparse.ArgumentParser(description="Run independent Agentic-ISynKGR benchmark generations with publication-grade CIs.")
-    parser.add_argument("--replicates", type=int, default=30, help="Number of independent benchmark generations (publication: 20-30).")
+    parser = argparse.ArgumentParser(
+        description="Run independent CRASM/CRASM-Gate benchmark generations with publication-grade CIs."
+    )
+    parser.add_argument(
+        "--replicates",
+        type=int,
+        default=30,
+        help="Number of independent benchmark generations (publication: 20-30).",
+    )
     parser.add_argument("--master-seed", type=int, default=2026)
     parser.add_argument("--profile", choices=("", "fast"), default="", help="Use 'fast' only for development smoke tests.")
     parser.add_argument("--publication", action="store_true", help="Enforce the 20-30 replicate publication protocol.")
