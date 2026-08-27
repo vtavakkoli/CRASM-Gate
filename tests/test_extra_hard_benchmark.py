@@ -35,6 +35,19 @@ def _read_jsonl(path: Path) -> list[dict]:
     return [json.loads(line) for line in path.read_text(encoding="utf-8").splitlines() if line.strip()]
 
 
+def _portable_dataset_rows(path: Path) -> list[dict]:
+    """Normalize location-dependent fixture paths before determinism comparison."""
+    rows = _read_jsonl(path)
+    portable: list[dict] = []
+    for row in rows:
+        normalized = dict(row)
+        source_path = str(normalized.get("source_path") or "")
+        if source_path:
+            normalized["source_path"] = Path(source_path).name
+        portable.append(normalized)
+    return portable
+
+
 def test_extra_hard_descriptions_avoid_literal_role_parser_phrases() -> None:
     for idx, profile in enumerate(EXTRA_HARD_PROFILES):
         text = extra_hard_description("temperature", profile, "zonebbb", "zoneaaa", idx).lower()
@@ -96,9 +109,16 @@ def test_extra_hard_generation_is_deterministic(tmp_path: Path) -> None:
     append_extra_hard_cases(first, "OPCUA", "AAS", count=16, start_index=240)
     append_extra_hard_cases(second, "OPCUA", "AAS", count=16, start_index=240)
 
-    assert (first / "dataset.jsonl").read_text(encoding="utf-8") == (
+    # Generated semantics, candidate order, profiles and ground truth must be identical.
+    # The fixture file's parent directory is intentionally excluded because tmp_path
+    # differs between the two independent generation locations.
+    assert _portable_dataset_rows(first / "dataset.jsonl") == _portable_dataset_rows(
         second / "dataset.jsonl"
-    ).read_text(encoding="utf-8")
+    )
+    assert _read_jsonl(first / "ground_truth.jsonl") == _read_jsonl(second / "ground_truth.jsonl")
+    assert _read_jsonl(first / "target_candidates.jsonl") == _read_jsonl(
+        second / "target_candidates.jsonl"
+    )
     assert (first / "extra_hard_manifest.json").read_text(encoding="utf-8") == (
         second / "extra_hard_manifest.json"
     ).read_text(encoding="utf-8")
