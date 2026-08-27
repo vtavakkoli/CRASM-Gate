@@ -1,0 +1,54 @@
+{
+  "seed": 42,
+  "runs_per_pair": 3,
+  "run_id_prefix": "crasm_publication",
+  "standards": [
+    "OPCUA",
+    "AAS",
+    "IEEE1451",
+    "IEC61499",
+    "ISO15926"
+  ],
+  "pairs": [
+    ["OPCUA", "AAS"],
+    ["AAS", "OPCUA"],
+    ["IEEE1451", "IEC61499"],
+    ["IEC61499", "IEEE1451"],
+    ["OPCUA", "IEEE1451"],
+    ["ISO15926", "AAS"]
+  ],
+  "base_items_per_pair": 240,
+  "extra_hard_items_per_pair": 80,
+  "items_per_pair": 320,
+  "difficulty_contract": {
+    "easy": 80,
+    "medium": 80,
+    "hard": 80,
+    "extra_hard": 80
+  },
+  "extra_hard_candidate_count": 17,
+  "variants": [
+    {"name": "full_framework", "label": "CRASM-Gate"},
+    {"name": "agentic_interpreter", "label": "CRASM"},
+    {"name": "ablation_no_llm", "label": "CRASM w/o Role Interpreter"},
+    {"name": "ablation_no_rules", "label": "CRASM w/o Rules"},
+    {"name": "ablation_no_retrieval", "label": "CRASM w/o Retrieval"},
+    {"name": "llm_only", "label": "LLM-only"},
+    {"name": "rag_only", "label": "RAG-only"},
+    {"name": "embedding_similarity", "label": "Embedding Similarity"},
+    {"name": "semantic_graph_calibrated", "label": "Semantic Graph Calibrated"},
+    {"name": "rule_based_only", "label": "Rules-only"}
+  ],
+  "publication_metrics": [
+    "f1",
+    "validity_pass_rate",
+    "per_difficulty",
+    "retrieval_recall_at_1",
+    "retrieval_recall_at_5",
+    "latency_per_sample_s",
+    "llm_invocation_rate",
+    "rescue_rate",
+    "harm_rate",
+    "net_correct_gain"
+  ]
+}
