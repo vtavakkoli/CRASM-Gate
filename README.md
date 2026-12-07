@@ -315,3 +315,7 @@ python -m build
 **CRASM** = **C**onstraint- and **R**ole-**A**ware **S**emantic **M**apping.
 
 **CRASM-Gate** = the gated model-assistance framework built on CRASM.
+
+## Marginal value analysis companion (v0.5.0)
+
+The [research companion](research/marginal-value-analysis/README.md) reproduces the secondary analysis of the archived 1,440-case benchmark: correction and regression bounds, retrospective routing, retrieval-prefix bounds and cost–quality trade-offs. It uses aggregate data, not a new inference experiment. The core mapper version remains unchanged.

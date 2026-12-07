@@ -1,0 +1,34 @@
+{
+  "title": "CRASM-Gate: Industrial Semantic Mapping and Marginal Value Analysis",
+  "description": "CRASM-Gate reference implementation and v0.5.0 secondary-analysis companion. Includes transcribed aggregate benchmark counts, timing and retrieval statistics, analysis scripts, figure regeneration, and tests. The original benchmark is reused explicitly; no new inference runs or independent replication are claimed by the companion.",
+  "upload_type": "software",
+  "version": "0.5.0",
+  "creators": [
+    {
+      "name": "Mohsenzadegan, Kabeh",
+      "affiliation": "University of Klagenfurt"
+    },
+    {
+      "name": "Tavakkoli, Vahid",
+      "affiliation": "University of Klagenfurt"
+    },
+    {
+      "name": "Kyamakya, Kyandoghere",
+      "affiliation": "University of Klagenfurt"
+    }
+  ],
+  "keywords": [
+    "semantic interoperability",
+    "industrial standards",
+    "large language models",
+    "partial identification",
+    "reproducibility"
+  ],
+  "related_identifiers": [
+    {
+      "identifier": "10.48550/arXiv.2609.37458",
+      "relation": "isDerivedFrom",
+      "scheme": "doi"
+    }
+  ]
+}

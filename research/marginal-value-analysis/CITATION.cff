@@ -1,0 +1,19 @@
+cff-version: 1.2.0
+message: "Please cite this secondary-analysis artifact and the original CRASM-Gate benchmark when using these materials."
+title: "Industrial Semantic Mapping: Marginal Value Analysis"
+version: 0.5.0
+type: software
+authors:
+  - family-names: Mohsenzadegan
+    given-names: Kabeh
+  - family-names: Tavakkoli
+    given-names: Vahid
+  - family-names: Kyamakya
+    given-names: Kyandoghere
+keywords:
+  - semantic interoperability
+  - industrial standards
+  - language models
+  - partial identification
+  - reproducibility
+abstract: "Secondary analysis of reported aggregate CRASM-Gate benchmark results; correction and regression bounds, retrospective routing, retrieval-prefix bounds, and cost-quality trade-offs. No new inference runs."

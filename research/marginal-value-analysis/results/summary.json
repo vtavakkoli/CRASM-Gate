@@ -1,0 +1,97 @@
+{
+  "version": "0.5.0",
+  "n": 1440,
+  "correct": {
+    "deterministic": 1430,
+    "assisted": 1431,
+    "model_only": 770
+  },
+  "accuracy": {
+    "deterministic": 0.9930555555555556,
+    "assisted": 0.99375,
+    "model_only": 0.5347222222222222
+  },
+  "model_only_tiers": {
+    "easy": 480,
+    "medium": 91,
+    "hard": 199
+  },
+  "net_gain": 1,
+  "transition_pairs": [
+    {
+      "corrections": 10,
+      "regressions": 9
+    },
+    {
+      "corrections": 9,
+      "regressions": 8
+    },
+    {
+      "corrections": 8,
+      "regressions": 7
+    },
+    {
+      "corrections": 7,
+      "regressions": 6
+    },
+    {
+      "corrections": 6,
+      "regressions": 5
+    },
+    {
+      "corrections": 5,
+      "regressions": 4
+    },
+    {
+      "corrections": 4,
+      "regressions": 3
+    },
+    {
+      "corrections": 3,
+      "regressions": 2
+    },
+    {
+      "corrections": 2,
+      "regressions": 1
+    },
+    {
+      "corrections": 1,
+      "regressions": 0
+    }
+  ],
+  "nominal_exact_mcnemar_p": 1,
+  "added_case_seconds": "22604.9040",
+  "added_case_minutes": "376.7484",
+  "restricted_added_case_minutes": "123.7792",
+  "restricted_time_reduction_percent": 67.14539464533891,
+  "restricted_correct": 1431,
+  "retrospective_tier_ceiling": 1440,
+  "retrieval": {
+    "rank_one": 377,
+    "rank_five": 950,
+    "outside": 490,
+    "deterministic_outside_bounds": [
+      480,
+      490
+    ],
+    "assisted_outside_bounds": [
+      481,
+      490
+    ]
+  },
+  "prompt_tokens": 416800,
+  "completion_tokens": 86878,
+  "benefit_assumptions": {
+    "a": "1",
+    "b": "1",
+    "time_cost_per_second": "0"
+  },
+  "benefit_full_bounds": [
+    "1.0000",
+    "1.0000"
+  ],
+  "benefit_restricted_bounds": [
+    "1.0000",
+    "1.0000"
+  ]
+}
