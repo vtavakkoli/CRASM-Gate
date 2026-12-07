@@ -1,5 +1,7 @@
 # CRASM
 
+[![DOI](https://zenodo.org/badge/github/1261508901.svg)](https://doi.org/10.5281/zenodo.24938965) [![Release](https://img.shields.io/badge/release-0.5.0-blue)](https://github.com/vtavakkoli/CRASM-Gate/releases/tag/0.5.0)
+
 **Constraint- and Role-Aware Semantic Mapping for heterogeneous industrial standards**
 
 CRASM is a research and evaluation framework for **candidate-constrained cross-standard semantic mapping**. It targets cases in which lexical or embedding similarity is not enough: several target elements may look semantically plausible, while only one satisfies the required destination context, instance identity, datatype/unit constraints, and target-standard structure.
@@ -319,3 +321,10 @@ python -m build
 ## Marginal value analysis companion (v0.5.0)
 
 The [research companion](research/marginal-value-analysis/README.md) reproduces the secondary analysis of the archived 1,440-case benchmark: correction and regression bounds, retrospective routing, retrieval-prefix bounds and cost–quality trade-offs. It uses aggregate data, not a new inference experiment. The core mapper version remains unchanged.
+
+### Archived software and data
+
+- [Release 0.5.0](https://github.com/vtavakkoli/CRASM-Gate/releases/tag/0.5.0): [10.5281/zenodo.24938966](https://doi.org/10.5281/zenodo.24938966) (version-specific software archive).
+- [Latest-version DOI](https://doi.org/10.5281/zenodo.24938965): 10.5281/zenodo.24938965.
+
+For reproducible research, cite the version-specific archive rather than the moving latest-version DOI.

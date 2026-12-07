@@ -2,6 +2,9 @@ cff-version: 1.2.0
 message: "Please cite this secondary-analysis artifact and the original CRASM-Gate benchmark when using these materials."
 title: "Industrial Semantic Mapping: Marginal Value Analysis"
 version: 0.5.0
+doi: 10.5281/zenodo.24938966
+repository-code: https://github.com/vtavakkoli/CRASM-Gate
+url: https://doi.org/10.5281/zenodo.24938966
 type: software
 authors:
   - family-names: Mohsenzadegan

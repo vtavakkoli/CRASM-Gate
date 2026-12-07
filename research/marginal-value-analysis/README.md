@@ -1,6 +1,6 @@
 # Industrial Semantic Mapping — Marginal Value Analysis
 
-![Version](https://img.shields.io/badge/version-0.5.0-blue) ![Python](https://img.shields.io/badge/Python-3.10%2B-blue) ![Artifact](https://img.shields.io/badge/artifact-secondary%20analysis-teal)
+[![DOI](https://zenodo.org/badge/github/1261508901.svg)](https://doi.org/10.5281/zenodo.24938965) ![Version](https://img.shields.io/badge/version-0.5.0-blue) ![Python](https://img.shields.io/badge/Python-3.10%2B-blue) ![Artifact](https://img.shields.io/badge/artifact-secondary%20analysis-teal)
 
 **Version 0.5.0** · Reproducibility companion to *The Marginal Value of Language Model Assistance in Industrial Semantic Mapping: Error Bounds and Cost–Quality Trade-offs*.
 
@@ -52,4 +52,4 @@ The routing results are in-sample counterfactual recombinations, not observed pe
 
 ## Citation and release
 
-Cite the actual version-specific Zenodo DOI when registered. The companion is version 0.5.0; the core CRASM Python package retains its own version. A GitHub release archives the entire repository snapshot. See RELEASE.md. The unpublished manuscript is not bundled.
+Cite the [version 0.5.0 software archive](https://doi.org/10.5281/zenodo.24938966), DOI `10.5281/zenodo.24938966`. The [latest-version DOI](https://doi.org/10.5281/zenodo.24938965) is `10.5281/zenodo.24938965`. The companion is version 0.5.0; the core CRASM Python package retains its own version. A GitHub release archives the entire repository snapshot. See RELEASE.md. The unpublished manuscript is not bundled.
