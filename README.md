@@ -1,8 +1,20 @@
-# CRASM
+# CRASM-Gate
 
-[![DOI](https://zenodo.org/badge/github/1261508901.svg)](https://doi.org/10.5281/zenodo.24938965) [![Release](https://img.shields.io/badge/release-0.5.0-blue)](https://github.com/vtavakkoli/CRASM-Gate/releases/tag/0.5.0)
+[![Zenodo DOI](https://zenodo.org/badge/github/1261508901.svg)](https://doi.org/10.5281/zenodo.24938965)
+[![Latest release](https://img.shields.io/github/v/release/vtavakkoli/CRASM-Gate?label=release&color=0366d6)](https://github.com/vtavakkoli/CRASM-Gate/releases)
+[![CI](https://github.com/vtavakkoli/CRASM-Gate/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/vtavakkoli/CRASM-Gate/actions/workflows/ci.yml)
+[![Scientific contract](https://github.com/vtavakkoli/CRASM-Gate/actions/workflows/scientific-contract.yml/badge.svg?branch=main)](https://github.com/vtavakkoli/CRASM-Gate/actions/workflows/scientific-contract.yml)
+[![Python](https://img.shields.io/badge/Python-3.10%2B-3776AB?logo=python&logoColor=white)](#quick-start)
+[![License](https://img.shields.io/github/license/vtavakkoli/CRASM-Gate)](LICENSE)
+[![Docker](https://img.shields.io/badge/Docker-supported-2496ED?logo=docker&logoColor=white)](#benchmarking)
 
-**Constraint- and Role-Aware Semantic Mapping for heterogeneous industrial standards**
+[![Core mapper](https://img.shields.io/badge/core%20mapper-0.3.0-59636e)](pyproject.toml)
+[![Analysis companion](https://img.shields.io/badge/analysis%20companion-0.5.0-087f8c)](research/marginal-value-analysis/README.md)
+[![Versioned archive](https://img.shields.io/badge/Zenodo-0.5.0-1682D4)](https://doi.org/10.5281/zenodo.24938966)
+
+**Deterministic-first, constraint- and role-aware semantic mapping across heterogeneous industrial standards**
+
+[Quick start](#quick-start) · [Architecture](#architecture) · [Benchmarking](#benchmarking) · [Research companion](#marginal-value-analysis-companion-v050) · [Citation](#citation) · [Documentation](docs/)
 
 CRASM is a research and evaluation framework for **candidate-constrained cross-standard semantic mapping**. It targets cases in which lexical or embedding similarity is not enough: several target elements may look semantically plausible, while only one satisfies the required destination context, instance identity, datatype/unit constraints, and target-standard structure.
 
@@ -16,6 +28,27 @@ CRASM-Gate does **not** hand control of the mapping lifecycle to an LLM. It invo
 Supported representations currently include **OPC UA, Asset Administration Shell (AAS), IEC 61499, IEEE 1451**, and an **ISO 15926-style** class/relation projection.
 
 > **Scientific scope:** the current benchmark evaluates candidate selection, contextual-role interpretation, and implemented structural admissibility. It does not claim unrestricted schema discovery, complete executable AAS↔OPC UA transformation, or normative ISO 15926 conformance. See [`docs/SCIENTIFIC_SCOPE.md`](docs/SCIENTIFIC_SCOPE.md).
+
+## Research artifacts at a glance
+
+| Component | Purpose | Version / access |
+| --- | --- | --- |
+| CRASM | Deterministic role-aware mapping and validation | Core package 0.3.0 |
+| CRASM-Gate | Selective candidate-constrained language model assistance | Core package 0.3.0 |
+| Marginal Value Analysis | Reproducible secondary analysis of archived benchmark aggregates | [Companion 0.5.0](research/marginal-value-analysis/README.md) |
+| Archival snapshot | Immutable software and data citation | [Zenodo 0.5.0](https://doi.org/10.5281/zenodo.24938966) |
+
+## Archived benchmark results
+
+The following values are from the previously reported controlled benchmark (1,440 cases, six mapping directions, one seed). They are historical observations, **not** a fresh evaluation of the current code.
+
+| Configuration | Correct targets | Top-choice accuracy |
+| --- | ---: | ---: |
+| Deterministic CRASM | 1,430 / 1,440 | 99.31% |
+| CRASM-Gate | 1,431 / 1,440 | 99.38% |
+| Model only | 770 / 1,440 | 53.47% |
+
+The analysis companion bounds the possible correction and regression counts and quantifies the retrospective cost–quality trade-off. Structural validity is not semantic correctness; aggregate results do not establish prospective routing performance or real-plant generalization.
 
 ## Method identity
 
@@ -322,9 +355,40 @@ python -m build
 
 The [research companion](research/marginal-value-analysis/README.md) reproduces the secondary analysis of the archived 1,440-case benchmark: correction and regression bounds, retrospective routing, retrieval-prefix bounds and cost–quality trade-offs. It uses aggregate data, not a new inference experiment. The core mapper version remains unchanged.
 
-### Archived software and data
+## Citation
 
 - [Release 0.5.0](https://github.com/vtavakkoli/CRASM-Gate/releases/tag/0.5.0): [10.5281/zenodo.24938966](https://doi.org/10.5281/zenodo.24938966) (version-specific software archive).
 - [Latest-version DOI](https://doi.org/10.5281/zenodo.24938965): 10.5281/zenodo.24938965.
 
 For reproducible research, cite the version-specific archive rather than the moving latest-version DOI.
+
+
+```bibtex
+@misc{crasm2026software,
+  author = {Mohsenzadegan, Kabeh and Tavakkoli, Vahid and Kyamakya, Kyandoghere},
+  title = {{CRASM-Gate}: Industrial Semantic Mapping and Marginal Value Analysis},
+  year = {2026},
+  publisher = {Zenodo},
+  howpublished = {Software, version 0.5.0},
+  doi = {10.5281/zenodo.24938966},
+  url = {https://doi.org/10.5281/zenodo.24938966}
+}
+```
+
+Also cite the [original CRASM-Gate study](https://doi.org/10.48550/arXiv.2609.37458) when discussing the architecture or historical benchmark.
+
+## Reproduce the secondary analysis
+
+```bash
+cd research/marginal-value-analysis
+python -m unittest discover -s tests -v
+python analysis.py --output results/summary.json
+python -m pip install -r requirements.txt
+python make_figures.py
+```
+
+The companion uses aggregate transcriptions and requires no access to the original language model endpoint. See its [data provenance notes](research/marginal-value-analysis/data/README.md) for limitations.
+
+## License and contributing
+
+The repository is distributed under the [MIT license](LICENSE). Report implementation issues or reproducibility questions via [GitHub Issues](https://github.com/vtavakkoli/CRASM-Gate/issues). Include the software version, command, configuration, and relevant logs when reporting an issue.
